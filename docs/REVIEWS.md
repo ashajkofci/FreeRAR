@@ -1,3 +1,23 @@
+# FreeRAR 0.3.5 review log
+
+## Round 1 · Benchmark design and compatibility
+
+Ran the 0.3.4 archive code and the updated code against a deterministic 512 MiB file and 10,000 files of 8 KiB each. The optional `tests/Compare.ps1` runner times one process at a time, excluding fixture creation, verification and cleanup. It measures archive creation with the optional second verification pass disabled. The application still tests new archives by default. All extractors receive the same archive for each format and dataset. The runner checks paths, lengths and SHA-256 digests, and uses 7-Zip to unpack every newly created archive.
+
+The encoder review found that the [managed 7Z writer](https://github.com/adamhathcock/sharpcompress/blob/0.50.12/src/SharpCompress/Writers/SevenZip/SevenZipWriter.cs) compresses files individually. FreeRAR now groups small files into limited solid blocks and streams large members through a multithreaded LZMA2 encoder. The existing native helper also compresses independent raw DEFLATE chunks. ZIP headers and the central directory remain in input order. Encrypted ZIP writing is unchanged.
+
+## Round 2 · Memory, file handling and cancellation
+
+Reviewed each buffer limit, temporary output, exception and cancellation path. Each ZIP batch contains at most 64 small members. Large unencrypted ZIP entries can use one temporary compressed file. A high-entropy sample exposed expansion at the fast setting. The writer now stores the member if DEFLATE would enlarge it. Tests cover incompressible and compressible members, non-aligned chunk tails, empty directories, Unicode names, timestamps, selection and cancellation.
+
+Only complete, verified small files enter the parallel write queue. The queue drains before normal overwrite questions and before a password retry. An early change to the pause checkpoint caused two cancellation regressions. Restored the checkpoint for streamed writes, then verified cancellation and cleanup for both ZIP and RAR. Full 7Z passes may use the native decoder. Individual selections and previews retain their existing access path. The native decoder keeps a memory limit. This restricts single-stream parallelism.
+
+## Round 3 · Worker limits and release checks
+
+Measured the RAR worker at several thread counts. A uniform eight-thread limit slowed the small-file workload on the 24-thread test machine. RAR creation can now use up to 24 threads when at least 6 GiB of memory is available, with a separate 768 MiB maximum compression workspace budget. This scheduling budget does not cap total process memory. ZIP and 7Z use smaller work groups. Comparing compiler profiles did not justify increasing the native helper from 4.18 MB to 5.53 MB.
+
+Rechecked the final diff, Rust formatting, dependency inventory and license notices. The Windows Release build passed 69 checks with `-Interop` and the native Explorer menu tests. The stress run verified 100 paused RAR cancellations and 288 output hashes. WinRAR 7.13 independently unpacked new RAR, ZIP and 7Z fixtures. All 19 files matched the isolated installation, setup payload and portable ZIP. Verified that the timed FreeRAR binaries matched the packaged binaries. The installer remains unsigned.
+
 # FreeRAR 0.3.4 review log
 
 The review covered the 0.3.3 extraction workflow and shared file replacement code. Tests used generated files on Windows 10 x64.
