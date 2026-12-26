@@ -1,3 +1,35 @@
+# FreeRAR 0.2.0 review log
+
+Local Windows 10 x64 review. See the [coverage matrix](../FEATURES.md) for how individual features compare to WinRAR 7.13. These are developer review passes, not independent security certification.
+
+## Integration
+
+The Rust worker links bitplane/rars 0.13.6 directly. The earlier proprietary compression process was removed. The first interoperability pass exposed a volume numbering mismatch and a WinZip AES read failure. The worker now supplies the actual output paths and encrypted ZIP reads use SharpZipLib. The original 25 checks passed again, followed by new coverage of encrypted RAR and ZIP, split RAR and recovery of a deliberately changed payload.
+
+## Cycle 1 · Archive creation and publication
+
+Reviewed the new codecs, temporary paths and replacement checks. Isolated native RAR scratch output so cancellation cannot leave partially published archives. Rejected mixed numbering of pre-existing sets and preserved the first filename returned by the backend. Added tests for cancellation and conflicting sets. All 39 checks passed at 529e8eb.
+
+## Cycle 2 · Windows and archive navigation
+
+Invoked the Explorer command targets for RAR, ZIP and 7Z with paths containing spaces. Extract here and Extract to folder reproduced the sample file hashes. A second quick RAR creation produced a numbered sibling. Inspected the General and Advanced tabs on Windows. Aligned Tools with the documented command order while retaining the toolbar order. Added temporary read-only navigation for nested archives.
+
+A Windows console set to UTF-8 intermittently exposed a preamble before the worker request. Reproduced the failure explicitly, handled the preamble and added a Unicode filename regression. Verified 41 checks at 484bc65. Seven additional fixtures from the upstream rars crate passed the native test operation, including a DOS-era archive, legacy PPMd and solid data, encrypted RAR 4.2 headers, and RAR 5 and 7 data.
+
+## Cycle 3 · Self-extraction and error handling
+
+Ran a generated self-extractor in verification mode and checked that a damaged counterpart fails. Reviewed cancellation, library loading and recovery from failed Explorer commands. Rebuilt from exported sources with locked Cargo and NuGet dependencies, the .NET 9.0.302 SDK, Rust 1.101.0 and NSIS 3.11. Release build passed with zero warnings and all 42 checks. The NuGet vulnerability audit reported no known vulnerable direct or transitive packages. The worker imports only Windows system libraries.
+
+## Cycle 4 · Installer UI
+
+Fixed clipping of TGZ and a remaining overlap between the first two checkboxes. Recompiled the setup program and confirmed that ZIP can be deselected independently. Cancelled the production setup before it could change the active account.
+
+## Cycle 5 · Release checks
+
+Inspected the final NSIS layout, verified the release file list and compared hashes of all 17 files across the production installer, portable ZIP, test installation and source build. The verification installer used a unique temporary folder with shortcut and registration changes disabled. Its uninstaller removed that folder. A separate registry test used an isolated key to verify selected handlers, submenu command quoting, cleanup and preservation of a pre-existing ZIP handler. The unpacked portable build created a compressed RAR accepted by 7-Zip.
+
+Production installation, default-app confirmation, live Explorer menu rendering, Windows 11 and other display scales remain unverified. Printing and AMSI depend on the local provider and were not exercised against a live printer or security product. No public release or remote CI run was performed.
+
 # FreeRAR 0.1.0 review log
 
 Windows 10 x64, .NET Framework 4.8 target, .NET SDK 9.0.302. These are local developer reviews and checks. The Windows CI workflow is committed for use when a remote is configured.
