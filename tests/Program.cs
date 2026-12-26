@@ -1,3 +1,4 @@
+extern alias Installer;
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -131,6 +132,22 @@ internal static class Program
                     Assert(L.T("Settings…") == "Paramètres…" && L.T("Extract To") == "Extraire vers");
                 }
                 finally { L.Use("en"); }
+            });
+            Check("installer locale changes preserve file type and shell choices", () =>
+            {
+                using var page = new Installer::FreeRAR.InstallPage();
+                Assert(page.Choices().Contains("Types=.rar,.zip,.7z,.tar,.gz,.tgz\r\nShell=1\r\nShortcut=0\r\nDefaults=1"));
+                var panel = page.Controls.OfType<System.Windows.Forms.Panel>().Single();
+                var zip = panel.Controls.OfType<System.Windows.Forms.CheckBox>().Single(c => c.Text == ".zip");
+                zip.Checked = false;
+                foreach (var lang in L.Languages)
+                {
+                    page.Localize(lang.Code);
+                    Assert(page.Choices().Contains("Locale=" + lang.Code + "\r\n") && !zip.Checked);
+                    Assert(page.Text.Contains("FreeRAR"), lang.Code);
+                }
+                page.Localize("auto");
+                Assert(page.Choices().Contains("Locale=auto\r\n"));
             });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));

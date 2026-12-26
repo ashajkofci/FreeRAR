@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../src/FreeRAR.csproj" />
+    <ProjectReference Include="../setup/FreeRAR.Setup.csproj" Aliases="Installer" />
     <Reference Include="System.IO.Compression" />
   </ItemGroup>
 </Project>

@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>FreeRAR.Welcome</AssemblyName>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>../src/FreeRAR.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FreeRAR.Tests" />
+    <Compile Include="../src/Localization.cs" Link="Localization.cs" />
+    <EmbeddedResource Include="../languages/setup.tsv" LogicalName="FreeRAR.setup.tsv" />
+  </ItemGroup>
+</Project>

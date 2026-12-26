@@ -3,7 +3,6 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Text;
 using System.Windows.Forms;
 
@@ -79,12 +78,15 @@ internal static class L
         form.RightToLeftLayout = Rtl;
     }
 
+    public static string WindowsLabel => T("Use Windows language") + "  (" +
+        Languages.First(l => l.Code == Resolve(Auto, WindowsLanguage)).Name + ")";
+
     public static void Populate(ComboBox box, string preference)
     {
         box.DropDownStyle = ComboBoxStyle.DropDownList;
         box.BeginUpdate();
         box.Items.Clear();
-        box.Items.Add(T("Use Windows language") + "  (" + Languages.First(l => l.Code == Resolve(Auto, WindowsLanguage)).Name + ")");
+        box.Items.Add(WindowsLabel);
         foreach (var pair in Languages) box.Items.Add(pair.Name);
         box.SelectedIndex = 1 + Array.FindIndex(Languages, l => l.Code == preference);
         box.EndUpdate();

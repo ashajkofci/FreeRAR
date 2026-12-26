@@ -1,4 +1,4 @@
-# FreeRAR 0.2.0 feature comparison
+# FreeRAR 0.3.0 feature comparison
 
 The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, extraction, settings, SFX, integration and the wizard. Public references include the [interface guide](https://techshelps.github.io/WinRAR/html/HELPInterfaceIntro.htm), [File](https://documentation.help/WinRAR/HELPFileMenu.htm), [Commands](https://documentation.help/WinRAR/HELPCommandsMenu.htm), [Tools](https://documentation.help/WinRAR/HELPToolsMenu.htm), [screenshots](https://www.win-rar.com/partners/affiliates/index.php?afid=500) and [product overview](https://www.win-rar.com/products-winrar.html).
 
@@ -6,6 +6,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 
 | Area | Available in FreeRAR | Boundaries |
 | --- | --- | --- |
+| Language | Automatic Windows UI detection and 20 additional languages. Installer and Settings share the selector. | English fallback. Windows controls and some engine diagnostics use their own languages. |
 | File | Open, Save a copy, drive and address controls, read password, clipboard, wildcard selection, invert, Exit | Session passwords only. Clipboard file copies expire on exit. |
 | Commands | Add, extract, test, view, delete, rename, print, quick extract, comments, recovery data and lock | Print covers text up to 512 KiB. RAR locks require a single eligible RAR 5 archive. |
 | Tools | Wizard, scan, convert, repair, self-extract, find, information, reports and benchmark | Find matches names in the current disk folder or whole archive. Scanning uses Windows AMSI with a size limit. The benchmark measures end-to-end processing. |

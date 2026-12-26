@@ -1,4 +1,4 @@
-# FreeRAR 0.2.0
+# FreeRAR 0.3.0
 
 **Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
@@ -10,13 +10,19 @@ Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows
 
 ## Install on Windows x64
 
-Run **FreeRAR-0.2.0-setup.exe**, select the extensions and Explorer options you want, then click **Install**. Setup installs for your account under `%LOCALAPPDATA%\Programs\FreeRAR`. It creates a Start menu shortcut and an uninstaller. The desktop shortcut is optional. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
+Run **FreeRAR-0.3.0-setup.exe**, select the extensions and Explorer options you want, then click **Install**. Setup installs for your account under `%LOCALAPPDATA%\Programs\FreeRAR`. It creates a Start menu shortcut and an uninstaller. The desktop shortcut is optional. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
 **Default apps** — Windows controls the final choice for each extension. Setup registers the selected types under Open with. Leave the last box checked to open Default apps and choose FreeRAR. On Windows 10 use the file-type list. On supported Windows 11 builds FreeRAR requests its app-specific settings page. TAR.GZ uses the .gz association. To change your selections later, use **Options → Windows integration**. [Microsoft documents the confirmation screen](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-apps-settings).
 
 **Explorer** — Right-click one file or folder and open the FreeRAR submenu. Choose Add to archive, quick RAR, ZIP or 7Z. Archives also offer Open, Extract files, Extract here, Extract to named folder and Test. On Windows 11 look under **Show more options**. To combine multiple items use **Send to → FreeRAR**. Quick compression chooses a numbered name if the file already exists.
 
 **Portable** — Extract all files from the Windows ZIP into the same folder and run **FreeRAR.exe**. Keep the helpers beside it. The portable build only registers file types if you ask it to in Options. Clear the integration choices before moving or deleting a registered portable installation.
+
+## Language
+
+The installer and app initially follow the Windows display language. Change it in setup or use **Options → Settings → Language** (Ctrl+S) at any time. Choose the first entry to resume automatic detection. FreeRAR stores your choice in your Windows account and uses English when it cannot match the system language.
+
+English plus Arabic, Chinese (Simplified and Traditional), Czech, Dutch, French, German, Hindi, Indonesian, Italian, Japanese, Korean, Polish, Portuguese, Russian, Spanish, Swedish, Thai, Turkish, Ukrainian and Vietnamese are included offline. Translations are machine-assisted and welcome native-speaker corrections. Windows file pickers, system prompts, and some diagnostic messages use the language of Windows or their originating library.
 
 ## Archive support
 

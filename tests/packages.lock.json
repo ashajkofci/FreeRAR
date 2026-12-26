@@ -79,6 +79,9 @@
           "System.Memory": "[4.6.3, )",
           "System.Runtime.CompilerServices.Unsafe": "[6.1.2, )"
         }
+      },
+      "FreeRAR.Welcome": {
+        "type": "Project"
       }
     },
     ".NETFramework,Version=v4.8/win-x86": {}

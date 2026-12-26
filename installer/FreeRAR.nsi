@@ -3,11 +3,10 @@ RequestExecutionLevel user
 ManifestDPIAware true
 SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
-!include "nsDialogs.nsh"
 !include "x64.nsh"
 
 Name "FreeRAR"
-Caption "FreeRAR Setup"
+Caption "FreeRAR"
 Icon "..\src\FreeRAR.ico"
 UninstallIcon "..\src\FreeRAR.ico"
 BrandingText "FreeRAR  ${VERSION}"
@@ -20,7 +19,29 @@ ShowInstDetails nevershow
     OutFile "..\artifacts\FreeRAR-${VERSION}-setup.exe"
     InstallDir "$LOCALAPPDATA\Programs\FreeRAR"
 !endif
-Page custom Options ReadOptions
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\English.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Arabic.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Czech.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\German.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Spanish.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\French.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Hindi.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Indonesian.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Italian.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Japanese.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Korean.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Dutch.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Polish.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\PortugueseBR.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Portuguese.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Russian.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Swedish.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Thai.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Turkish.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Ukrainian.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\Vietnamese.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\SimpChinese.nlf"
+LoadLanguageFile "${NSISDIR}\Contrib\Language files\TradChinese.nlf"
 Page instfiles
 UninstPage uninstConfirm
 UninstPage instfiles
@@ -29,16 +50,7 @@ Var Types
 Var Shell
 Var Defaults
 Var Shortcut
-Var PageHandle
-Var Rar
-Var Zip
-Var Seven
-Var Tar
-Var Gzip
-Var Tgz
-Var Explorer
-Var DesktopBox
-Var Change
+Var Locale
 
 Function .onInit
     ${IfNot} ${RunningX64}
@@ -55,65 +67,28 @@ Function .onInit
     StrCpy $Shell 1
     StrCpy $Shortcut 0
     StrCpy $Defaults 0
-FunctionEnd
-
-Function Options
-    nsDialogs::Create 1018
-    Pop $PageHandle
-    ${NSD_CreateLabel} 0 1u 100% 14u "Install FreeRAR for your Windows account"
-    Pop $0
-    CreateFont $1 "Segoe UI" 10 700
-    SendMessage $0 ${WM_SETFONT} $1 1
-    ${NSD_CreateLabel} 0 19u 100% 12u "Offer FreeRAR for these file types"
-    Pop $0
-    ${NSD_CreateCheckbox} 0 33u 41u 13u ".rar"
-    Pop $Rar
-    ${NSD_CreateCheckbox} 44u 33u 41u 13u ".zip"
-    Pop $Zip
-    ${NSD_CreateCheckbox} 88u 33u 41u 13u ".7z"
-    Pop $Seven
-    ${NSD_CreateCheckbox} 132u 33u 41u 13u ".tar"
-    Pop $Tar
-    ${NSD_CreateCheckbox} 176u 33u 41u 13u ".gz"
-    Pop $Gzip
-    ${NSD_CreateCheckbox} 220u 33u 41u 13u ".tgz"
-    Pop $Tgz
-    ${NSD_Check} $Rar
-    ${NSD_Check} $Zip
-    ${NSD_Check} $Seven
-    ${NSD_Check} $Tar
-    ${NSD_Check} $Gzip
-    ${NSD_Check} $Tgz
-    ${NSD_CreateCheckbox} 0 55u 100% 13u "Add FreeRAR commands to File Explorer and Send to"
-    Pop $Explorer
-    ${NSD_Check} $Explorer
-    ${NSD_CreateCheckbox} 0 72u 100% 13u "Create a desktop shortcut"
-    Pop $DesktopBox
-    ${NSD_CreateCheckbox} 0 89u 100% 13u "Open Windows Default apps to set these defaults"
-    Pop $Change
-    ${NSD_Check} $Change
-    ${NSD_CreateLabel} 0 109u 100% 28u "Windows asks you to confirm default apps. Clear the last box to keep your current choices and only add Open with entries."
-    Pop $0
-    nsDialogs::Show
-FunctionEnd
-
-!macro Pick handle ext
-    ${NSD_GetState} $${handle} $0
-    ${If} $0 == ${BST_CHECKED}
-        StrCpy $Types "$Types${ext},"
+    StrCpy $Locale "auto"
+    ${IfNot} ${Silent}
+        InitPluginsDir
+        SetOutPath "$PLUGINSDIR"
+        File "..\setup\bin\Release\net48\FreeRAR.Welcome.exe"
+        ClearErrors
+        ExecWait '"$PLUGINSDIR\FreeRAR.Welcome.exe" "$PLUGINSDIR\options.ini"' $0
+        ${If} ${Errors}
+        ${OrIf} $0 != 0
+            SetErrorLevel 1
+            Abort
+        ${EndIf}
+        ReadINIStr $Types "$PLUGINSDIR\options.ini" "Options" "Types"
+        ReadINIStr $Shell "$PLUGINSDIR\options.ini" "Options" "Shell"
+        ReadINIStr $Shortcut "$PLUGINSDIR\options.ini" "Options" "Shortcut"
+        ReadINIStr $Defaults "$PLUGINSDIR\options.ini" "Options" "Defaults"
+        ReadINIStr $Locale "$PLUGINSDIR\options.ini" "Options" "Locale"
+        ${If} $Locale == ""
+            SetErrorLevel 2
+            Abort
+        ${EndIf}
     ${EndIf}
-!macroend
-Function ReadOptions
-    StrCpy $Types ""
-    !insertmacro Pick Rar ".rar"
-    !insertmacro Pick Zip ".zip"
-    !insertmacro Pick Seven ".7z"
-    !insertmacro Pick Tar ".tar"
-    !insertmacro Pick Gzip ".gz"
-    !insertmacro Pick Tgz ".tgz"
-    ${NSD_GetState} $Explorer $Shell
-    ${NSD_GetState} $DesktopBox $Shortcut
-    ${NSD_GetState} $Change $Defaults
 FunctionEnd
 
 Section "FreeRAR"
@@ -138,7 +113,7 @@ Section "FreeRAR"
         Delete "$SENDTO\FreeRAR.lnk"
     ${EndIf}
     ClearErrors
-    ExecWait '"$INSTDIR\FreeRAR.exe" --register "$Types" $Shell $Defaults' $0
+    ExecWait '"$INSTDIR\FreeRAR.exe" --register "$Types" $Shell $Defaults "$Locale"' $0
     ${If} ${Errors}
     ${OrIf} $0 != 0
         MessageBox MB_OK|MB_ICONEXCLAMATION "FreeRAR was copied. Open Options > Windows integration to finish registration."
