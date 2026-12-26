@@ -169,7 +169,7 @@ internal sealed class InstallPage : Form
         if (!AllUsers) throw new InvalidOperationException();
         // Only a bounded numeric selection crosses the privilege boundary.
         int options = InstallOptions.Encode(types.Select(t => t.Checked).ToArray(),
-            explorer.Checked, desktop.Checked, language.SelectedIndex);
+            explorer.Checked, desktop.Checked, language.SelectedIndex, defaults.Enabled && defaults.Checked);
         return new ProcessStartInfo(setup, "/ALLUSERS=" + options.ToString(System.Globalization.CultureInfo.InvariantCulture)) {
             UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory
         };
@@ -195,8 +195,8 @@ internal sealed class InstallPage : Form
         integration.Text = L.T("Windows integration");
         explorer.Text = L.T("Add to File Explorer");
         desktop.Text = L.T("Create desktop shortcut");
-        defaults.Text = L.T("Open Default apps");
-        note.Text = L.T("Confirm file associations in Windows.");
+        defaults.Text = L.T("Open selected file types with FreeRAR");
+        note.Text = L.T("Windows may ask you to confirm some choices.");
         cancel.Text = L.T("Cancel");
         install.Text = L.T("Install");
         content.RightToLeft = L.Rtl ? RightToLeft.Yes : RightToLeft.No;

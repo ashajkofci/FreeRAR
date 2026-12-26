@@ -67,10 +67,12 @@ Function MachineInstall
         Quit
     ${EndIf}
     IntOp $1 $0 + 0
-    ; Language index 0 (automatic) through 22, plus eight selection bits.
+    ; Language index 0 through 22, eight selection bits and optional binding bit 16.
+    IntOp $2 $1 & 65535
     ${If} $0 != $1
     ${OrIf} $1 < 0
-    ${OrIf} $1 > 5887
+    ${OrIf} $1 > 71423
+    ${OrIf} $2 > 5887
         SetErrorLevel 87
         Quit
     ${EndIf}

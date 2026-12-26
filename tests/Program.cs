@@ -180,7 +180,7 @@ internal static class Program
                     Assert(request.UseShellExecute && request.Verb == "runas" && request.FileName == installer);
                     Assert(request.Arguments.StartsWith("/ALLUSERS=") && page.Choices().Contains("AllUsers=1"));
                     var options = InstallOptions.Decode(int.Parse(request.Arguments.Substring("/ALLUSERS=".Length)));
-                    Assert(options.Language == lang.Code && options.Shell && options.Types.Length == 5);
+                    Assert(options.Language == lang.Code && options.Shell && options.Types.Length == 5 && options.Bind);
                     Assert(!options.Types.Contains(".zip") && !string.IsNullOrWhiteSpace(toggle.Text));
                 }
                 var before = page.Choices();
@@ -192,9 +192,8 @@ internal static class Program
                 Assert(!page.AllUsers && !page.Choices().Contains(".zip"));
                 Reject<ArgumentOutOfRangeException>(() => InstallOptions.Decode(-1));
                 Reject<ArgumentOutOfRangeException>(() => InstallOptions.Decode(23 << 8));
-                Assert(Integration.DefaultsUri(22631, true).EndsWith("registeredAppMachine=FreeRAR"));
-                Assert(Integration.DefaultsUri(22631, false).EndsWith("registeredAppUser=FreeRAR"));
-                Assert(Integration.DefaultsUri(19045, true) == "ms-settings:defaultapps");
+                Assert(!InstallOptions.Decode(197).Bind);
+                Assert(InstallOptions.Decode(197 | InstallOptions.Bind).Bind);
             });
             Check("machine and user registrations can be removed independently", () =>
             {
@@ -463,6 +462,41 @@ internal static class Program
                 Assert(Paths.Resolve(Data, Root) == Root);
                 var targets = Paths.BatchFolders(Root, new[] { "Docs.7z", "docs.tar.gz", "Photos.rar" });
                 Assert(targets.Select(Path.GetFileName).SequenceEqual(new[] { "Docs", "docs (2)", "Photos" }));
+            });
+            Check("bind selected file types and restore previous owners safely", () =>
+            {
+                string sandbox = @"Software\FreeRAR-Binding-Test-" + Guid.NewGuid().ToString("N");
+                const string classes = @"Software\Classes\";
+                try
+                {
+                    using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sandbox);
+                    using var zip = root.CreateSubKey(classes + ".zip");
+                    using var rar = root.CreateSubKey(classes + ".rar");
+                    using var tar = root.CreateSubKey(classes + ".tar");
+                    zip.SetValue("", "Existing.Program");
+                    tar.SetValue("", "System.Tar");
+                    string exe = Path.Combine(Data, "FreeRAR.exe");
+                    void Bind(params string[] ext) => Integration.Configure(root, exe, ext, false, true);
+                    Bind(".rar", ".zip");
+                    Bind(".rar", ".zip");
+                    Assert((string)zip.GetValue("") == "FreeRAR.zip" && (string)rar.GetValue("") == "FreeRAR.rar");
+                    Assert((string)tar.GetValue("") == "System.Tar");
+                    using var program = root.OpenSubKey(classes + @"Applications\FreeRAR.exe\SupportedTypes");
+                    Assert(program.GetValueNames().Length == 2);
+                    Bind(".rar");
+                    Assert((string)zip.GetValue("") == "Existing.Program");
+                    Integration.Configure(root, exe, new[] { ".rar" }, false, false);
+                    Assert(rar.GetValue("") == null);
+                    Bind(".rar", ".zip");
+                    zip.SetValue("", "Another.Program");
+                    Bind();
+                    Assert((string)zip.GetValue("") == "Another.Program" && rar.GetValue("") == null);
+                    Assert(root.OpenSubKey(classes + @"Applications\FreeRAR.exe") == null);
+                    var pending = FileAssociations.Pending(new[] { ".rar", ".zip", ".gz" }, exe,
+                        ext => ext == ".rar" ? exe.ToUpperInvariant() : ext == ".zip" ? "Other.exe" : "");
+                    Assert(pending.SequenceEqual(new[] { ".zip", ".gz" }));
+                }
+                finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
             });
             Check("isolated Explorer registration and uninstall", () =>
             {

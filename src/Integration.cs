@@ -39,7 +39,7 @@ internal static class Integration
         key?.DeleteValue(name, false);
     }
 
-    public static void Configure(RegistryKey root, string exe, string[] selected, bool shell)
+    public static void Configure(RegistryKey root, string exe, string[] selected, bool shell, bool? bind = null)
     {
         if (selected.Except(Extensions, StringComparer.OrdinalIgnoreCase).Any())
             throw new ArgumentException(L.T("Unsupported file association."));
@@ -48,27 +48,37 @@ internal static class Integration
         // Remove only our named verbs, ProgIDs and registration values.
         foreach (string ext in Extensions)
         {
+            if (selected.Contains(ext, StringComparer.OrdinalIgnoreCase)) continue;
+            FileAssociations.Update(root, ext, ProgramId(ext), false);
             root.DeleteSubKeyTree(Classes + ProgramId(ext), false);
             DeleteValue(root, Classes + ext + @"\OpenWithProgids", ProgramId(ext));
         }
         foreach (string kind in new[] { "*", "Directory" })
             root.DeleteSubKeyTree(Classes + kind + Menu, false);
+        const string applications = Classes + @"Applications\FreeRAR.exe";
+        root.DeleteSubKeyTree(applications, false);
         root.DeleteSubKeyTree(Capabilities, false);
         DeleteValue(root, Registered, "FreeRAR");
         if (selected.Length > 0)
         {
+            Set(root, applications, "FriendlyAppName", "FreeRAR");
+            Set(root, applications + @"\DefaultIcon", "", icon);
+            Set(root, applications + @"\shell\open\command", "", command + " \"%1\"");
             Set(root, Registered, "FreeRAR", Capabilities);
             Set(root, Capabilities, "ApplicationName", "FreeRAR");
             Set(root, Capabilities, "ApplicationIcon", icon);
             Set(root, Capabilities, "ApplicationDescription", L.T("Browse, create and extract archives"));
             foreach (string ext in selected)
             {
+                Set(root, applications + @"\SupportedTypes", ext, "");
                 string id = ProgramId(ext);
+                Set(root, Classes + id + @"\shell", "", "open");
                 Set(root, Classes + id, "", "FreeRAR " + ext.Substring(1).ToUpperInvariant() + " " + L.T("Archive"));
                 Set(root, Classes + id + @"\DefaultIcon", "", icon);
                 Set(root, Classes + id + @"\shell\open\command", "", command + " \"%1\"");
                 Set(root, Classes + ext + @"\OpenWithProgids", id, "");
                 Set(root, Capabilities + @"\FileAssociations", ext, id);
+                if (bind.HasValue) FileAssociations.Update(root, ext, id, bind.Value);
             }
         }
         if (shell)
@@ -117,6 +127,12 @@ internal static class Integration
             Configure(Registry.CurrentUser, Application.ExecutablePath, Current(), ShellEnabled());
     }
 
+    internal static bool Bound(string ext)
+    {
+        using var key = InstallRoot.OpenSubKey(Classes + ext);
+        return Paths.Same(key?.GetValue("") as string, ProgramId(ext));
+    }
+
     public static string[] Current()
     {
         using var key = InstallRoot.OpenSubKey(Capabilities + @"\FileAssociations");
@@ -127,17 +143,6 @@ internal static class Integration
     {
         using var key = InstallRoot.OpenSubKey(Classes + "*" + Menu);
         return key != null;
-    }
-
-    internal static string DefaultsUri(int build, bool machine) =>
-        "ms-settings:defaultapps" + (build < 22000 ? "" :
-            machine ? "?registeredAppMachine=FreeRAR" : "?registeredAppUser=FreeRAR");
-
-    public static void Defaults()
-    {
-        using var windows = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
-        int.TryParse(windows?.GetValue("CurrentBuildNumber") as string, out int build);
-        Process.Start(new ProcessStartInfo(DefaultsUri(build, MachineInstall)) { UseShellExecute = true });
     }
 
     static void SaveLanguage(string locale)
@@ -153,22 +158,23 @@ internal static class Integration
     {
         var options = InstallOptions.Decode(bits);
         L.Use(options.Language);
-        Configure(root, Application.ExecutablePath, options.Types, options.Shell);
+        Configure(root, Application.ExecutablePath, options.Types, options.Shell, options.Bind);
     }
 
-    public static bool SaveIntegration(string[] selected, bool shell)
+    public static bool SaveIntegration(string[] selected, bool shell, bool bind)
     {
         if (!MachineInstall)
         {
-            Configure(Registry.CurrentUser, Application.ExecutablePath, selected, shell);
+            Configure(Registry.CurrentUser, Application.ExecutablePath, selected, shell, bind);
             return true;
         }
-        if (shell == ShellEnabled() && selected.OrderBy(s => s).SequenceEqual(Current().OrderBy(s => s))) return true;
+        if (shell == ShellEnabled() && selected.OrderBy(s => s).SequenceEqual(Current().OrderBy(s => s)) &&
+            selected.All(ext => Bound(ext) == bind)) return true;
         string types = string.Join(",", selected);
         try
         {
             using var child = Process.Start(new ProcessStartInfo(Application.ExecutablePath,
-                $"--configure-machine \"{types}\" {(shell ? 1 : 0)} {L.Code}") {
+                $"--configure-machine \"{types}\" {(shell ? 1 : 0)} {L.Code} {(bind ? 1 : 0)}") {
                 UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory
             });
             child.WaitForExit();
@@ -189,16 +195,16 @@ internal static class Integration
             RegisterMachine(Registry.LocalMachine, int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture));
         else if (args.Length == 1 && args[0] == "--unregister-machine" && MachineInstall)
             Configure(Registry.LocalMachine, Application.ExecutablePath, Array.Empty<string>(), false);
-        else if (args.Length == 4 && args[0] == "--configure-machine" && MachineInstall)
+        else if (args.Length == 5 && args[0] == "--configure-machine" && MachineInstall)
         {
             L.Use(args[3]);
             Configure(Registry.LocalMachine, Application.ExecutablePath,
-                args[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), args[2] == "1");
+                args[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), args[2] == "1", args[4] == "1");
         }
         else if (args.Length == 3 && args[0] == "--finish-machine" && MachineInstall)
         {
             SaveLanguage(args[2]);
-            if (args[1] == "1") Defaults();
+            if (args[1] == "1") FileAssociations.Verify(Current());
         }
         else if (args.Length == 1 && args[0] == "--unregister")
             Configure(Registry.CurrentUser, Application.ExecutablePath, Array.Empty<string>(), false);
@@ -206,8 +212,8 @@ internal static class Integration
         {
             if (args.Length == 5) SaveLanguage(args[4]);
             var types = args[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
-            Configure(Registry.CurrentUser, Application.ExecutablePath, types, args[2] == "1");
-            if (args[3] == "1" && types.Length != 0) Defaults();
+            Configure(Registry.CurrentUser, Application.ExecutablePath, types, args[2] == "1", args[3] == "1");
+            if (args[3] == "1") FileAssociations.Verify(types);
         }
         else return false;
         return true;
@@ -224,18 +230,18 @@ internal sealed class IntegrationDialog : Dialog
             Text = ext, Checked = current.Contains(ext) }, 20 + i % 4 * 103, 45 + i / 4 * 28, 100)).ToArray();
         var shell = Put(this, new CheckBox { Text = L.T("Show FreeRAR in the Explorer context menu"),
             Checked = Integration.ShellEnabled() }, 18, 204, 420);
-        var defaults = Put(this, new CheckBox { Text = L.T("Open Windows Default apps after saving") }, 18, 237, 420);
-        Caption(this, L.T("Windows confirms the default for each extension. On Windows 11, classic commands appear under Show more options."), 18, 278, 421, 55);
+        var defaults = Put(this, new CheckBox { Text = L.T("Open selected file types with FreeRAR"), Checked = current.Any(Integration.Bound) }, 18, 237, 420);
+        Caption(this, L.T("Windows may ask you to confirm some choices."), 18, 278, 421, 55);
         if (Integration.MachineInstall) Text += "  •  " + L.T("Administrator approval required");
         Footer(L.T("Save")).Click += (_, _) =>
         {
             var selected = boxes.Where(b => b.Checked).Select(b => b.Text).ToArray();
-            if (!Integration.SaveIntegration(selected, shell.Checked))
+            if (!Integration.SaveIntegration(selected, shell.Checked, defaults.Checked))
             {
                 DialogResult = DialogResult.None;
                 return;
             }
-            if (defaults.Checked && selected.Length > 0) Integration.Defaults();
+            if (defaults.Checked) FileAssociations.Verify(selected, this);
         };
     }
 }
