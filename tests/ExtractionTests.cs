@@ -105,6 +105,23 @@ internal static class ExtractionTests
         Require(!ArchiveReader.NeedsPassword(new IOException("Access denied: password.txt")) &&
             !ArchiveReader.NeedsPassword(new InvalidDataException("Length or CRC mismatch: password.txt")),
             "Filename was treated as a password error.");
+        var changed = Path.Combine(root, "changed");
+        string other = Path.Combine(root, "different.zip");
+        string file = Path.Combine(root, "different.txt");
+        File.WriteAllText(file, "different archive");
+        ArchiveWriter.Create(other, new[] { file }, new Job());
+        try
+        {
+            new ArchiveReader(path).Extract(changed, new Job(), requestPassword: () =>
+            {
+                File.Copy(other, path, true);
+                return key;
+            });
+            throw new InvalidOperationException("Extraction continued from a different archive.");
+        }
+        catch (IOException e) when (e.Message == L.T("Archive changed during extraction. Try again.")) { }
+        Require(File.ReadAllText(Path.Combine(changed, "open.txt")) == "!" &&
+            Directory.GetFiles(changed).Length == 1, "Mixed two archives.");
     }
 
     public static void CancelPaused(string root, string suffix)

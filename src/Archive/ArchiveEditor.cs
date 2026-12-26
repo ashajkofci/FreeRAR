@@ -14,9 +14,7 @@ internal static class ArchiveEditor
     {
         string path = reader.FileName;
         if (copyTo == null && !Formats.Writable(path)) throw new IOException(L.T("This format is read-only. Convert it to edit."));
-        var original = new FileInfo(path);
-        long size = original.Length;
-        var date = original.LastWriteTimeUtc;
+        var original = Paths.Snapshot(path);
         if (copyTo != null && Paths.Same(Path.GetFullPath(copyTo), Path.GetFullPath(path)))
             throw new IOException(L.T("Choose a different destination for the copy."));
         if (Formats.Suffix(path) == ".rar" && recoveryLog == null)
@@ -66,8 +64,7 @@ internal static class ArchiveEditor
                     throw new IOException(L.T("Cannot add an archive to itself."));
                 Import(source, stage, Paths.Join(folder, Path.GetFileName(source)), job);
             }
-            original.Refresh();
-            if (copyTo == null && (original.Length != size || original.LastWriteTimeUtc != date))
+            if (copyTo == null && original != Paths.Snapshot(path))
                 throw new IOException(L.T("Archive changed during editing. Refresh and try again."));
             string[] roots = Directory.GetFileSystemEntries(stage);
             if (roots.Length == 0) throw new IOException(L.T("The result would be empty. The original archive is unchanged."));

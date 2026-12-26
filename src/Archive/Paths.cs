@@ -91,15 +91,19 @@ internal static class Paths
         }
     }
 
+    public static (long size, DateTime modified, long? changed)? Snapshot(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Exists ? (file.Length, file.LastWriteTimeUtc, Origin.ChangeTime(file.FullName)) : null;
+    }
+
     // Keep staging files on the destination volume so a successful edit is a single replacement.
     public static bool Publish(string path, bool replace, Action<string> write,
-        Func<(string target, bool replace)> onCollision = null, FileInfo original = null)
+        Func<(string target, bool replace)> onCollision = null,
+        (long size, DateTime modified, long? changed)? original = null)
     {
         string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + Formats.Suffix(path));
-        // FileInfo caches the metadata read by Exists. Keep the snapshot from
-        // before the overwrite question, even if another writer has finished.
-        original ??= new FileInfo(path);
-        bool exists = original.Exists;
+        if (replace) original ??= Snapshot(path);
         try
         {
             write(temp);
@@ -108,11 +112,9 @@ internal static class Paths
                 NoLink(path);
                 if (replace)
                 {
-                    var current = new FileInfo(path);
-                    if (exists != current.Exists || (exists &&
-                        (current.Length != original.Length || current.LastWriteTimeUtc != original.LastWriteTimeUtc)))
+                    if (original != Snapshot(path))
                         throw new IOException(L.T("The destination changed while writing. Try again: ") + path);
-                    if (exists)
+                    if (original.HasValue)
                     {
                         File.Replace(temp, path, null);
                         return true;
@@ -123,9 +125,8 @@ internal static class Paths
                 {
                     // A competing job claimed this name. Capture its metadata
                     // before prompting and keep the already verified staging file.
-                    original = new FileInfo(path);
-                    exists = original.Exists;
-                    if (!exists) throw;
+                    original = Snapshot(path);
+                    if (!original.HasValue) throw;
                     (path, replace) = onCollision();
                     if (path == null) return false;
                 }

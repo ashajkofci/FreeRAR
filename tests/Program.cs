@@ -117,6 +117,24 @@ internal static class Program
                     ask: path => { File.WriteAllText(path, "newer version"); return true; }));
                 Assert(File.ReadAllText(file) == "newer version");
             });
+            Check("NTFS overwrite question preserves same-size edits with restored times", () =>
+            {
+                string folder = Directory.CreateDirectory(Path.Combine(Root, "same-size")).FullName;
+                string file = Path.Combine(folder, "payload.bin");
+                string archive = Path.Combine(Root, "same-size.zip");
+                File.WriteAllText(file, "original");
+                ArchiveWriter.Create(archive, new[] { file }, new Job());
+                var stamp = File.GetLastWriteTimeUtc(file);
+                Reject<IOException>(() => new ArchiveReader(archive).Extract(folder, new Job(), conflict: Conflict.Ask,
+                    ask: path =>
+                    {
+                        Thread.Sleep(25);
+                        File.WriteAllText(path, "revision");
+                        File.SetLastWriteTimeUtc(path, stamp);
+                        return true;
+                    }));
+                Assert(File.ReadAllText(file) == "revision" && Directory.GetFiles(folder).Length == 1);
+            });
             foreach (var suffix in new[] { ".zip", ".rar" })
                 Check("cancel paused write " + suffix, () => ExtractionTests.CancelPaused(Path.Combine(Root, "paused" + suffix), suffix));
             File.WriteAllText(Sample, new string('a', 150000));
@@ -398,6 +416,7 @@ internal static class Program
                     string path = Path.Combine(Root, "locked.7z");
                     var reader = new ArchiveReader(path, "sample");
                     Assert(reader.List(Job).Count == 5 && reader.Test(Job) == 5);
+                    Assert(new ArchiveReader(path).Extract(path + ".prompt", Job, requestPassword: () => "sample") == 3);
                     Assert(reader.Extract(Path.Combine(Root, "one"), Job, new[] { "My data/sample.txt" }) == 1);
                     Reject<Exception>(() => new ArchiveReader(path, "incorrect").Test(Job));
                     Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, remove: new[] { "My data/sample.txt" }));
@@ -465,6 +484,27 @@ internal static class Program
                 });
                 Reject<IOException>(() => ArchiveEditor.Rewrite(new ArchiveReader(file), job, new[] { Sample }));
                 Assert(File.ReadAllText(file) == "other update");
+            });
+            Check("archive edit preserves an equal-length replacement with restored timestamp", () =>
+            {
+                string file = Path.Combine(Root, "edited.zip");
+                File.Copy(Path.Combine(Root, "archive.zip"), file);
+                var stamp = File.GetLastWriteTimeUtc(file);
+                var replacement = File.ReadAllBytes(file);
+                replacement[0] ^= 1;
+                string add = Path.Combine(Root, "added.txt");
+                File.WriteAllText(add, "new");
+                bool changed = false;
+                var job = new Job(default, key =>
+                {
+                    if (key != "added.txt" || changed) return;
+                    changed = true;
+                    Thread.Sleep(25);
+                    File.WriteAllBytes(file, replacement);
+                    File.SetLastWriteTimeUtc(file, stamp);
+                });
+                Reject<IOException>(() => ArchiveEditor.Rewrite(new ArchiveReader(file), job, new[] { add }));
+                Assert(changed && File.ReadAllBytes(file).SequenceEqual(replacement));
             });
             Check("reject self-add and duplicate import names", () =>
             {

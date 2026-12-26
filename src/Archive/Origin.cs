@@ -13,6 +13,27 @@ internal static class Origin
     static extern SafeFileHandle CreateFile(string name, uint access, FileShare share, IntPtr security,
         FileMode mode, uint attributes, IntPtr template);
 
+    [StructLayout(LayoutKind.Sequential)]
+    struct FileBasicInfo
+    {
+        public long CreationTime, LastAccessTime, LastWriteTime, ChangeTime;
+        public uint Attributes;
+    }
+
+    [DllImport("kernel32.dll")]
+    static extern bool GetFileInformationByHandleEx(SafeFileHandle handle, int infoClass,
+        out FileBasicInfo info, int size);
+
+    // Restoring an archive timestamp changes NTFS ChangeTime even when the
+    // new file has exactly the old size and last-write time.
+    public static long? ChangeTime(string path)
+    {
+        using var handle = CreateFile(path, 0x80 /* FILE_READ_ATTRIBUTES */, FileShare.ReadWrite | FileShare.Delete,
+            IntPtr.Zero, FileMode.Open, 0, IntPtr.Zero);
+        return !handle.IsInvalid && GetFileInformationByHandleEx(handle, 0 /* FileBasicInfo */,
+            out var info, Marshal.SizeOf<FileBasicInfo>()) ? info.ChangeTime : null;
+    }
+
     static FileStream Open(string path, bool write)
     {
         var handle = CreateFile(Path.GetFullPath(path) + ":Zone.Identifier", write ? 0x40000000u : 0x80000000u,

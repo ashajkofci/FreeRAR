@@ -273,8 +273,8 @@ internal sealed class ArchiveReader(string path, string password = null)
                 return;
             }
 
-            var original = new FileInfo(target);
-            bool exists = original.Exists;
+            var original = Paths.Snapshot(target);
+            bool exists = original.HasValue;
             string requested = target;
             bool UpToDate() => update != Update.All && (!entry.Modified.HasValue ||
                 File.GetLastWriteTimeUtc(requested) >= entry.Modified.Value.ToUniversalTime());
@@ -305,7 +305,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                     Origin.Apply(temp, zone);
                     if (preserve && entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
                     job.Check();
-                }, conflict == Conflict.Replace ? null : OnCollision, conflict == Conflict.Rename ? null : original);
+                }, conflict == Conflict.Replace ? null : OnCollision, original);
                 if (written) count++;
             }
             catch (Exception e) when (recoveryLog != null &&
@@ -320,6 +320,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         if (requestPassword == null) Visit(job, true, ExtractMember, recoveryLog != null);
         else
         {
+            var source = Paths.Snapshot(path);
             var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             try
             {
@@ -334,6 +335,8 @@ internal sealed class ArchiveReader(string path, string password = null)
                 job.Check();
                 string retry = requestPassword() ?? throw new OperationCanceledException();
                 job.Check();
+                if (source != Paths.Snapshot(path))
+                    throw new IOException(L.T("Archive changed during extraction. Try again."));
                 new ArchiveReader(path, retry).Visit(job, true, (entry, open) =>
                 {
                     if (!completed.Contains(entry.Key)) ExtractMember(entry, open);
