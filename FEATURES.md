@@ -1,4 +1,4 @@
-# FreeRAR 0.3.1 feature comparison
+# FreeRAR 0.3.2 feature comparison
 
 The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, extraction, settings, SFX, integration and the wizard. Public references include the [interface guide](https://techshelps.github.io/WinRAR/html/HELPInterfaceIntro.htm), [File](https://documentation.help/WinRAR/HELPFileMenu.htm), [Commands](https://documentation.help/WinRAR/HELPCommandsMenu.htm), [Tools](https://documentation.help/WinRAR/HELPToolsMenu.htm), [screenshots](https://www.win-rar.com/partners/affiliates/index.php?afid=500) and [product overview](https://www.win-rar.com/products-winrar.html).
 
@@ -16,9 +16,9 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 | RAR | Open-source rars worker, RAR 5 compression, encrypted headers and payloads, solid mode, optional BLAKE2sp and quick-open data, recovery records, split-volume creation and reading | Writes RAR 5 only. No separate REV generation, editing across split sets or guaranteed recovery of arbitrary damage. |
 | Add dialog | Multiple files and folders, method and dictionary choice, verification, named profiles, dated names, previous-version backups, comments and encryption | Rebuild-based edits can change metadata. No mirrored synchronization, individual file version chains or full NTFS permission backup. |
 | Extract dialog | Destination tree, create folders, replace/update/freshen, ask/skip/rename, flatten, filters, time preservation and Explorer display | Unsupported link types, duplicate names and unsafe Windows paths are rejected. |
-| Explorer | Per-user or administrator-approved all-users setup, per-type registration and classic cascading menu | Send to is per-user only. Windows retains control over defaults. Windows 11 exposes the classic menu under Show more options. |
+| Explorer | Per-user or administrator-approved all-users setup, verified file associations and direct native commands for single and multiple selections | Send to is per-user only. Windows retains control over defaults. Windows 11 exposes the classic menu under Show more options. |
 | Self-extracting archives | Standalone interactive ZIP extractor with integrity verification | No embedded setup scripts, silent execution, custom logos or RAR-format SFX. |
-| Automation | Command targets for Explorer, direct path opening, build script, tests and Windows CI | Does not implement WinRAR's full command-line language, configuration syntax or email integration. |
+| Automation | Command targets for Explorer, direct path opening, build script, tests and Windows CI | Does not implement WinRAR's full command-line language, configuration syntax or scripting. Email drafts require a compatible MAPI desktop client. |
 
 ## Remaining compatibility work
 
@@ -31,4 +31,4 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 
 - [bitplane/rars 0.13.6](https://github.com/bitplane/rars/tree/v0.13.6) and [writer limits](https://github.com/bitplane/rars/blob/v0.13.6/docs/writer-limits.md)
 - [Published RAR 5 format](https://www.rarlab.com/technote.htm)
-- [Windows Default apps](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-apps-settings), [Explorer cascades](https://learn.microsoft.com/en-us/windows/win32/shell/how-to-create-cascading-menus-with-the-extendedsubcommandskey-registry-entry), and [AMSI](https://learn.microsoft.com/en-us/windows/win32/api/amsi/nf-amsi-amsiscanbuffer)
+- [Windows Default apps](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-apps-settings), [Explorer menu handlers](https://learn.microsoft.com/en-us/windows/win32/shell/context-menu-handlers), and [AMSI](https://learn.microsoft.com/en-us/windows/win32/api/amsi/nf-amsi-amsiscanbuffer)

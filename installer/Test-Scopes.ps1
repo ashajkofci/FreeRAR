@@ -47,6 +47,8 @@ Confirm-ScopePath "$personal\FreeRAR.exe" $true
 Confirm-ScopePath $userStart $true
 Confirm-ScopePath "HKCU:\$uninstall" $true
 if ((Get-Item -LiteralPath "HKCU:\$associations").GetValueNames().Count -ne 6) { throw 'User registration changed.' }
+& "$PSScriptRoot\..\tests\bin\Release\net48\FreeRAR.Tests.exe" --installed-bindings
+if ($LASTEXITCODE) { throw 'Per-user extension or confirmation status check failed.' }
 
 foreach ($dir in @($shared, $personal)) {
     Invoke-ScopeTestProcess "$dir\Uninstall.exe" @('/S')

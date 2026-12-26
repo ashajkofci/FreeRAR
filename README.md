@@ -1,4 +1,4 @@
-# FreeRAR 0.3.1
+# FreeRAR 0.3.2
 
 **Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
@@ -10,16 +10,23 @@ Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows
 
 ## Install on Windows x64
 
-Run **FreeRAR-0.3.1-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
+Run **FreeRAR-0.3.2-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
 - **Just me** is the default. Leave **Install for all users** off to install under `%LOCALAPPDATA%\Programs\FreeRAR` without requesting administrator rights.
 - **Install for all users** puts FreeRAR in the 64-bit Program Files folder. Windows requests administrator approval when elevation is required. Declining returns you to setup with your choices intact. The Start menu shortcut, optional desktop shortcut, file handlers and Explorer menu are shared. Changes to shared integration and removal also require administrator rights.
 
 Each account keeps its own preferences, favorites and default apps. The selected language applies to the person running setup. Other accounts start with their Windows language. If both scopes are installed, the personal copy may take precedence for that account. Windows lists the shared copy as **FreeRAR (All users)** for removal.
 
-**Default apps** — Windows controls the final choice for each extension. Setup registers the selected types under Open with. Leave the last box checked to open Default apps and choose FreeRAR. On Windows 10 use the file-type list. On supported Windows 11 builds FreeRAR requests its app-specific settings page. TAR.GZ uses the .gz association. To change your selections later, use **Options → Windows integration**. [Microsoft documents the confirmation screen](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-apps-settings).
+**File types** — Leave **Open selected file types with FreeRAR** enabled to associate the checked extensions with FreeRAR. Disable it for Open with registration only. TAR.GZ uses .gz. The installer checks the effective handler for each type. If Windows still has another choice, FreeRAR lists the unresolved types and their current apps. Select a row and choose **Properties → Change → FreeRAR**, then **Refresh**. This uses an empty temporary file of that type and never opens one of your archives. Revisit the list under **Options → Windows integration**.
 
-**Explorer** — Right-click one file or folder and open the FreeRAR submenu. Choose Add to archive, quick RAR, ZIP or 7Z. Archives also offer Open, Extract files, Extract here, Extract to named folder and Test. On Windows 11 look under **Show more options**. The per-user installer also adds the account-specific **Send to → FreeRAR** shortcut when Explorer integration is enabled. In either mode, select multiple items inside FreeRAR and use **Add**. Quick compression chooses a numbered name if the file already exists.
+Windows has the final say over a [protected default app](https://learn.microsoft.com/en-us/windows/apps/develop/windows-integration/default-apps-platform). FreeRAR leaves Windows UserChoice data untouched. Deselecting a type or uninstalling restores the previous class mapping only where FreeRAR still owns it. A later change by another program is preserved.
+
+**Explorer** — Right-click files, folders or archives to see the commands directly. On Windows 11 choose **Show more options**. The native x64 extension uses the current selection to name the output and groups multiple inputs in one operation.
+
+- Files and folders offer **Add to archive…**, **Add to “name.rar”** and two compression-and-email actions. Email opens an interactive draft in a compatible desktop MAPI client. FreeRAR supplies no recipients.
+- A single archive offers **Open with FreeRAR**, **Extract files…**, **Extract here** and **Extract to “name\\”**.
+- Select multiple archives to combine them, extract them together or give each one a separate output folder. Hold Shift for additional test, ZIP and 7Z actions in the classic menu.
+- Updating from older versions removes the static submenu. If Explorer has retained an older extension, sign out and back in. The per-user installer also offers **Send to → FreeRAR**.
 
 **Portable** — Extract all files from the Windows ZIP into the same folder and run **FreeRAR.exe**. Keep the helpers beside it. The portable build only registers file types if you ask it to in Options. Clear the integration choices before moving or deleting a registered portable installation.
 

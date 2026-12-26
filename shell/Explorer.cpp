@@ -49,7 +49,8 @@ wstring stem(const wstring& path, bool folder, bool extracting) {
     if (folder) return name;
     auto dot = name.find_last_of(L'.');
     if (dot != wstring::npos && dot != 0) name.resize(dot);
-    if (extracting && ends(name, L".tar") && !ends(path, L".rar") && !ends(path, L".zip") && !ends(path, L".7z"))
+    if (extracting && ends(name, L".tar") && (ends(path,L".gz") || ends(path,L".bz2") ||
+        ends(path,L".xz") || ends(path,L".lz") || ends(path,L".zst") || ends(path,L".z")))
         name.resize(name.size() - 4);
     dot = name.find_last_of(L'.');
     if (extracting && ends(path, L".rar") && dot != wstring::npos && dot+5 < name.size() &&
@@ -198,11 +199,18 @@ public:
     HRESULT STDMETHODCALLTYPE InvokeCommand(CMINVOKECOMMANDINFO* request) override try {
         if (!request) return E_INVALIDARG;
         size_t index = LOWORD(reinterpret_cast<UINT_PTR>(request->lpVerb));
-        if (HIWORD(reinterpret_cast<UINT_PTR>(request->lpVerb))) {
-            char verb[64]{};
+        if (!IS_INTRESOURCE(request->lpVerb)) {
+            auto extended = reinterpret_cast<const CMINVOKECOMMANDINFOEX*>(request);
+            bool wide = request->cbSize >= sizeof(*extended) && (request->fMask & CMIC_MASK_UNICODE) &&
+                !IS_INTRESOURCE(extended->lpVerbW);
             for (index = 0; index < commands.size(); ++index) {
-                if (SUCCEEDED(GetCommandString(index, GCS_VERBA, nullptr, verb, sizeof(verb))) &&
-                    _stricmp(verb, request->lpVerb) == 0) break;
+                if (wide) {
+                    if (!_wcsicmp((L"FreeRAR." + commands[index].verb).c_str(), extended->lpVerbW)) break;
+                } else {
+                    char verb[64]{};
+                    if (SUCCEEDED(GetCommandString(index, GCS_VERBA, nullptr, verb, sizeof(verb))) &&
+                        !_stricmp(verb, request->lpVerb)) break;
+                }
             }
         }
         if (index >= commands.size() || paths.empty()) return E_INVALIDARG;
@@ -213,8 +221,10 @@ public:
         dir.resize(dir.find_last_of(L'\\'));
         wstring exe = dir + L"\\FreeRAR.exe";
         wstring line = L"\"" + exe + L"\" --" + commands[index].verb;
-        for (const auto& path : paths) line += L" \"" + path + L"\"";
-        if (line.size() >= 32767) return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+        for (const auto& path : paths) {
+            if (line.size() + path.size() + 3 >= 32767) return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+            line += L" \"" + path + L"\"";
+        }
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION pi{};

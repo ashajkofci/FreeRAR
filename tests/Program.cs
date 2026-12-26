@@ -75,6 +75,7 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--installed-bindings") return InstalledBindings();
         bool external = args.Contains("--interop");
         Directory.CreateDirectory(Path.Combine(Data, "empty"));
         try
@@ -498,6 +499,38 @@ internal static class Program
                 }
                 finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
             });
+            Check("Explorer selection naming and multi-archive destinations", () =>
+            {
+                var folder = Directory.CreateDirectory(Path.Combine(Root, "Books.2026")).FullName;
+                Assert(MainForm.SelectionStem(new[] { folder }) == folder);
+                var parts = new[] { Path.Combine(folder, "Report.part01.rar"), Path.Combine(folder, "Report.tar.gz") };
+                Assert(MainForm.SelectionStem(parts) == Path.Combine(folder, "Books.2026"));
+                string target = Path.Combine(folder, "Report");
+                Assert(MainForm.ShellFolders(parts, "--here").SequenceEqual(new[] { folder, folder }));
+                Assert(MainForm.ShellFolders(parts, "--folder").SequenceEqual(new[] { target, target }));
+                Assert(MainForm.ShellFolders(parts, "--separate").SequenceEqual(new[] { target, target + " (2)" }));
+                File.WriteAllText(target, "original");
+                Assert(MainForm.ExtractFolder(parts[0]) == target + "~1" && File.ReadAllText(target) == "original");
+            });
+            Check("translated Explorer verbs preserve filename placeholders", () =>
+            {
+                try
+                {
+                    foreach (var lang in L.Languages)
+                    {
+                        L.Use(lang.Code);
+                        foreach (var template in new[] { "Add to \"{0}\"", "Extract to \"{0}\\\"", "Compress to \"{0}\" and email" })
+                        {
+                            var result = string.Format(L.T(template), "My & Work");
+                            Assert(result.Contains("My & Work"), lang.Code);
+                        }
+                    }
+                    L.Use("fr");
+                    Assert(L.T("Extract to \"{0}\\\"") == "Extraire vers \"{0}\\\"");
+                    Assert(L.T("Open selected file types with FreeRAR").StartsWith("Ouvrir"));
+                }
+                finally { L.Use("en"); }
+            });
             Check("isolated Explorer registration and uninstall", () =>
             {
                 const string classes = @"Software\Classes\";
@@ -508,7 +541,10 @@ internal static class Program
                     string exe = Path.Combine(Data, "FreeRAR.exe");
                     using var zip = root.CreateSubKey(classes + ".zip");
                     zip.SetValue("", "Existing.Handler");
+                    using var legacy = root.CreateSubKey(classes + @"*\shell\FreeRAR");
+                    legacy.SetValue("MUIVerb", "FreeRAR");
                     Integration.Configure(root, exe, new[] { ".rar", ".zip" }, true);
+                    Assert(root.OpenSubKey(classes + @"*\shell\FreeRAR") == null);
                     using var capabilities = root.OpenSubKey(@"Software\FreeRAR\Capabilities\FileAssociations");
                     Assert(capabilities.GetValueNames().Length == 2 && capabilities.GetValue(".tar") == null);
                     foreach (string kind in new[] { "*", "Directory" })
@@ -664,5 +700,32 @@ internal static class Program
         finally { Directory.Delete(Root, true); }
         Console.WriteLine($"{passed} passed, {failed} failed");
         return failed == 0 ? 0 : 1;
+    }
+
+    // Exercise real HKCU registrations only in the disposable installer job.
+    static int InstalledBindings()
+    {
+        if (Environment.GetEnvironmentVariable("RUNNER_ENVIRONMENT") != "github-hosted" ||
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true") return 2;
+        string exe = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Programs", "FreeRAR", "FreeRAR.exe");
+        if (!File.Exists(exe)) return 2;
+        var user = Microsoft.Win32.Registry.CurrentUser;
+        string[] types = InstallOptions.Extensions;
+        Integration.Configure(user, exe, types, true, true);
+        string[] pending = FileAssociations.Pending(types, exe, ext => FileAssociations.Handler(ext));
+        foreach (string ext in types)
+        {
+            using var key = user.OpenSubKey(@"Software\Classes\" + ext);
+            string id = (string)key.GetValue("");
+            Assert(id == "FreeRAR" + ext, "Incorrect mapping " + ext);
+            using var verb = user.OpenSubKey(@"Software\Classes\" + id + @"\shell\open\command");
+            Assert((string)verb.GetValue("") == $"\"{exe}\" \"%1\"", "Incorrect command " + ext);
+            string active = FileAssociations.Handler(ext);
+            Assert(pending.Contains(ext) == !Paths.Same(active, exe), "Wrong confirmation state " + ext);
+            Console.WriteLine($"Windows {ext}: {active}  confirmation required = {pending.Contains(ext)}");
+        }
+        Console.WriteLine("PASS per-user extension bindings and pending confirmations");
+        return 0;
     }
 }
