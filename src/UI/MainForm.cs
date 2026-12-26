@@ -53,6 +53,12 @@ internal sealed partial class MainForm : Form
         AutoScaleDimensions = new SizeF(96,96);
         AutoScaleMode = AutoScaleMode.Dpi;
         StartPosition = FormStartPosition.CenterScreen;
+        if (args.Length > 1 && args[0] is "--here" or "--separate" or "--folder")
+        {
+            // Quick Explorer actions should never flash an empty file manager.
+            ShowInTaskbar = false;
+            Opacity = 0;
+        }
         ClientSize = new Size(960, 572);
         MinimumSize = new Size(610, 345);
         AllowDrop = true;
@@ -134,7 +140,13 @@ internal sealed partial class MainForm : Form
             if (args.Length > 1 && args[0].StartsWith("--", StringComparison.Ordinal))
             {
                 try { ShellAction(args); }
-                catch { LoadDisk(Directory.Exists(directory) ? directory : Application.StartupPath); throw; }
+                catch
+                {
+                    ShowInTaskbar = true;
+                    Opacity = 1;
+                    LoadDisk(Directory.Exists(directory) ? directory : Application.StartupPath);
+                    throw;
+                }
                 return;
             }
             if (args.Length == 1)
@@ -152,12 +164,14 @@ internal sealed partial class MainForm : Form
     {
         try { action(); }
         catch (OperationCanceledException) { status.Text = L.T("Cancelled"); }
-        catch (Exception e)
-        {
-            log.Add($"{DateTime.Now:T}  {e.Message}");
-            address.Text = LocationText;
-            MessageBox.Show(this, e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
+        catch (Exception e) { ShowError(e); }
+    }
+
+    void ShowError(Exception e)
+    {
+        log.Add($"{DateTime.Now:T}  {e.Message}");
+        address.Text = LocationText;
+        MessageBox.Show(Visible ? this : null, e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
     void Go(string path)

@@ -80,6 +80,33 @@ internal static class Program
         Directory.CreateDirectory(Path.Combine(Data, "empty"));
         try
         {
+            if (args.Contains("--stress"))
+            {
+                Check("mixed archive concurrency", () => ExtractionTests.Stress(Path.Combine(Root, "stress")));
+                return failed == 0 ? 0 : 1;
+            }
+            foreach (var mode in new[] { Conflict.Skip, Conflict.Rename, Conflict.Ask })
+                Check("eight concurrent writers " + mode, () => ExtractionTests.Collision(Path.Combine(Root, mode.ToString()), mode));
+            Check("late confirmation rechecks the competing file", () =>
+            {
+                string file = Path.Combine(Root, "late.bin");
+                void Write(string temp)
+                {
+                    File.WriteAllText(temp, "new data");
+                    File.WriteAllText(file, "existing");
+                }
+                Reject<IOException>(() => Paths.Publish(file, false, Write, () =>
+                {
+                    File.WriteAllText(file, "another writer");
+                    return (file, true);
+                }));
+                Assert(File.ReadAllText(file) == "another writer");
+                File.Delete(file);
+                Assert(Paths.Publish(file, false, Write, () => (file, true)));
+                Assert(File.ReadAllText(file) == "new data");
+            });
+            foreach (var suffix in new[] { ".zip", ".rar" })
+                Check("cancel paused write " + suffix, () => ExtractionTests.CancelPaused(Path.Combine(Root, "paused" + suffix), suffix));
             File.WriteAllText(Sample, new string('a', 150000));
             File.WriteAllText(Path.Combine(Data, "élément 長.txt"), "Hello");
             File.WriteAllBytes(Path.Combine(Data, "zero.bin"), Array.Empty<byte>());
@@ -96,6 +123,7 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
+            Check("background, restore, pause, prompt and shell cancel", ExtractionTests.Progress);
             Check("Windows display language, aliases and fallback", () =>
             {
                 string Resolve(string name) => L.Resolve(L.Auto, System.Globalization.CultureInfo.GetCultureInfo(name));
@@ -113,7 +141,7 @@ internal static class Program
                     {
                         L.Use(lang.Code);
                         main.RefreshLanguage();
-                        var prefs = new Settings { Language = lang.Code };
+                        var prefs = new Settings { Language = lang.Code, BackgroundExtraction = true };
                         using var settings = new Preferences(prefs);
                         var combo = (System.Windows.Forms.ComboBox)settings.Controls.Find("Language", true).Single();
                         Assert(!combo.Parent.Controls.OfType<System.Windows.Forms.Label>()
@@ -121,13 +149,14 @@ internal static class Program
                         Assert(L.Selection(combo) == lang.Code && combo.Items.Count == L.Languages.Length + 1, lang.Code);
                         string file = Path.Combine(Root, "lang.xml");
                         prefs.Export(file);
-                        Assert(Settings.Read(file).Language == lang.Code);
+                        Assert(Settings.Read(file).Language == lang.Code && Settings.Read(file).BackgroundExtraction);
                         Assert(main.MainMenuStrip.Items[0].Text == L.T("&File") && main.MainMenuStrip.Items.Count == 6);
                         var bar = main.Controls.OfType<System.Windows.Forms.ToolStrip>().Single(b => b.GetType() == typeof(System.Windows.Forms.ToolStrip));
                         Assert(bar.Items[0].Text == L.T("Add") && bar.Items[1].Text == L.T("Extract To"));
                         Assert(lang.Code == "en" || L.T("Language") != "Language", lang.Code);
                         using var add = new AddDialog(Path.Combine(Root, "example.rar"), new[] { Data }, false);
-                        using var extract = new ExtractDialog(Data);
+                        using var extract = new ExtractDialog(Data, startInBackground: true);
+                        Assert(extract.BackgroundExtraction);
                         Assert(add.Level == 5 && add.Destination.EndsWith(".rar") && extract.Conflict == Conflict.Ask);
                         Assert(add.RightToLeftLayout == (lang.Code == "ar"));
                         var buttons = add.Controls.OfType<System.Windows.Forms.TabControl>().Single().TabPages

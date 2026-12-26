@@ -183,7 +183,7 @@ internal static class RarEngine
                 if (length <= 0 || length > 2 * 1024 * 1024 ||
                     Paths.Member(Utf8.GetString(reader.ReadBytes(length))) != item.Key)
                     throw new InvalidDataException(L.T("RAR contents changed during extraction."));
-                using var input = new Payload(reader);
+                using var input = new Payload(reader, job);
                 visit(item, () => input);
                 if (!item.Folder) input.CopyTo(Stream.Null);
             }
@@ -191,13 +191,14 @@ internal static class RarEngine
         });
     }
 
-    sealed class Payload(BinaryReader reader) : Stream
+    sealed class Payload(BinaryReader reader, Job job) : Stream
     {
         int remaining;
         bool ended;
         public override int Read(byte[] buffer, int offset, int count)
         {
             if (count == 0 || ended) return 0;
+            job.Check();
             if (remaining == 0)
             {
                 remaining = reader.ReadInt32();

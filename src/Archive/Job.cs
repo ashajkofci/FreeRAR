@@ -5,16 +5,34 @@ using SharpCompress.Crypto;
 
 namespace FreeRAR;
 
-internal sealed class Job(CancellationToken token = default, Action<string> report = null)
+internal sealed class Job(CancellationToken token = default, Action<string> report = null,
+    ManualResetEventSlim resume = null)
 {
     readonly byte[] buffer = new byte[81920];
+    long bytes, itemStart, itemSize = -1;
 
+    public long Bytes => Interlocked.Read(ref bytes);
+    public int Percent
+    {
+        get
+        {
+            long size = Interlocked.Read(ref itemSize);
+            long done = Bytes - Interlocked.Read(ref itemStart);
+            return size <= 0 ? -1 : (int)Math.Max(0, Math.Min(100, 100.0 * done / size));
+        }
+    }
     public bool Cancelled => token.IsCancellationRequested;
     public CancellationTokenRegistration OnCancel(Action action) => token.Register(action);
-    public void Check() => token.ThrowIfCancellationRequested();
-    public void Item(string name)
+    public void Check()
+    {
+        token.ThrowIfCancellationRequested();
+        if (resume != null && !resume.IsSet) resume.Wait(token);
+    }
+    public void Item(string name, long size = -1)
     {
         Check();
+        Interlocked.Exchange(ref itemStart, Bytes);
+        Interlocked.Exchange(ref itemSize, size);
         report?.Invoke(name);
     }
 
@@ -29,6 +47,7 @@ internal sealed class Job(CancellationToken token = default, Action<string> repo
             if (count == 0) break;
             sink.Write(buffer, 0, count);
             total += count;
+            Interlocked.Add(ref bytes, count);
         }
         return (total, sink.Crc);
     }

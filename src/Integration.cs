@@ -299,7 +299,9 @@ internal sealed partial class MainForm
 
     void ShellAction(string[] args)
     {
-        var inputs = args.Skip(1).Select(Path.GetFullPath).ToArray();
+        bool background = args.Length > 2 && args[0] is "--extract" or "--here" or "--separate" or "--folder"
+            && (args[1] == "--background" || args[1].Equals("-ibck", StringComparison.OrdinalIgnoreCase));
+        var inputs = args.Skip(background ? 2 : 1).Select(Path.GetFullPath).ToArray();
         string path = inputs[0];
         directory = Path.GetDirectoryName(path) ?? directory;
         switch (args[0])
@@ -311,18 +313,12 @@ internal sealed partial class MainForm
             case "--7z": QuickAdd(inputs, "." + args[0].Substring(2)); break;
             case "--mail":
             case "--mail-rar": Mail(inputs, args[0] == "--mail-rar"); break;
-            case "--extract": Extract(shellPaths: inputs); break;
+            case "--extract":
             case "--here":
             case "--separate":
             case "--folder":
-                var folders = ShellFolders(inputs, args[0]);
-                for (int i = 0; i < inputs.Length; i++)
-                {
-                    string current = inputs[i], output = folders[i];
-                    WithPassword(() => Dialog.Run(this, L.T("Extracting files"), job =>
-                        new ArchiveReader(current, password).Extract(output, job, conflict: Conflict.Ask, ask: AskReplace)));
-                }
-                break;
+                Extract(args[0] != "--extract", inputs, args[0], background);
+                return;
             case "--test": TestPaths(inputs); break;
             default: throw new ArgumentException(L.T("Unknown FreeRAR command."));
         }
@@ -342,12 +338,4 @@ internal sealed partial class MainForm
             return result;
         }).ToArray();
     }
-
-    bool AskReplace(string name) => (bool?)Invoke(new Func<bool?>(() =>
-    {
-        var result = MessageBox.Show(Form.ActiveForm ?? this, L.T("Replace this file?\r\n") + name,
-            L.T("Confirm file replacement"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
-            MessageBoxDefaultButton.Button2);
-        return result == DialogResult.Cancel ? (bool?)null : result == DialogResult.Yes;
-    })) ?? throw new OperationCanceledException();
 }

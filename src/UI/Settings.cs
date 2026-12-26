@@ -19,7 +19,7 @@ public sealed class Settings
 {
     public string Language = L.Auto;
     public string Format = ".rar";
-    public bool Hidden, ListView, HideToolbar, FolderTree, DarkList;
+    public bool Hidden, ListView, HideToolbar, FolderTree, DarkList, BackgroundExtraction;
     public List<CompressionProfile> Profiles = new();
     public List<string> Favorites = new();
     static string FileName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -69,9 +69,9 @@ public sealed class Settings
 
 internal sealed class Preferences : Dialog
 {
-    public Preferences(Settings settings) : base(L.T("Settings"), 484, 292)
+    public Preferences(Settings settings) : base(L.T("Settings"), 484, 324)
     {
-        var group = Put(this, new GroupBox { Text = L.T("General") }, 12, 10, 460, 226);
+        var group = Put(this, new GroupBox { Text = L.T("General") }, 12, 10, 460, 258);
         Caption(group, L.T("Default archive format"), 16, 28, 234);
         string[] formats = { ".7z", ".zip", ".rar", ".tar", ".tar.gz" };
         var type = Choices(group, formats, Array.IndexOf(formats, settings.Format), 258, 24, 180);
@@ -82,12 +82,15 @@ internal sealed class Preferences : Dialog
         var bar = Put(group, new CheckBox { Text = L.T("Show toolbar"), Checked = !settings.HideToolbar }, 16, 107, 420);
         var hidden = Put(group, new CheckBox { Text = L.T("Show hidden files"), Checked = settings.Hidden }, 16, 139, 420);
         var list = Put(group, new CheckBox { Text = L.T("Use compact list view"), Checked = settings.ListView }, 16, 171, 420);
+        var background = Put(group, new CheckBox { Text = L.T("Background extraction"),
+            Checked = settings.BackgroundExtraction }, 16, 203, 420);
         Footer().Click += (_, _) =>
         {
             settings.Language = L.Selection(language);
             settings.Format = type.Text;
             settings.Hidden = hidden.Checked;
             settings.ListView = list.Checked;
+            settings.BackgroundExtraction = background.Checked;
             settings.HideToolbar = !bar.Checked;
         };
     }

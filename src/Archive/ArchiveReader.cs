@@ -256,7 +256,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                 if (!Paths.Within(key, prefix) || Paths.Same(key, prefix)) return;
                 key = key.Substring(prefix.Length + 1);
             }
-            job.Item(key);
+            job.Item(key, entry.Gzip ? -1 : entry.Size);
             if (entry.Folder && flatten) return;
             string target = Paths.Target(destination, flatten ? entry.Name : key);
             if (Paths.Same(target, Path.GetFullPath(path))) throw new IOException(L.T("Cannot overwrite the open archive."));
@@ -267,11 +267,13 @@ internal sealed class ArchiveReader(string path, string password = null)
             }
 
             bool exists = File.Exists(target);
+            string requested = target;
+            bool UpToDate() => update != Update.All && (!entry.Modified.HasValue ||
+                File.GetLastWriteTimeUtc(requested) >= entry.Modified.Value.ToUniversalTime());
             if (!exists && update == Update.Freshen) return;
             if (exists)
             {
-                if (update != Update.All && (!entry.Modified.HasValue ||
-                    File.GetLastWriteTimeUtc(target) >= entry.Modified.Value.ToUniversalTime())) return;
+                if (UpToDate()) return;
                 if (conflict == Conflict.Skip || (conflict == Conflict.Ask && ask?.Invoke(target) != true)) return;
                 if (conflict == Conflict.Rename) target = Paths.Unique(target);
             }
@@ -279,15 +281,24 @@ internal sealed class ArchiveReader(string path, string password = null)
             Directory.CreateDirectory(Path.GetDirectoryName(target));
             try
             {
-                Paths.Publish(target, exists && conflict != Conflict.Rename, temp =>
+                (string, bool) OnCollision()
+                {
+                    job.Check();
+                    if (UpToDate()) return default;
+                    if (conflict == Conflict.Rename) return (Paths.Unique(requested), false);
+                    if (conflict == Conflict.Ask && ask?.Invoke(requested) == true) return (requested, true);
+                    return default;
+                }
+                bool written = Paths.Publish(target, exists && conflict != Conflict.Rename, temp =>
                 {
                     using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
                         CopyChecked(entry, open, file, job);
                     job.Check();
                     Origin.Apply(temp, zone);
                     if (preserve && entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
-                });
-                count++;
+                    job.Check();
+                }, conflict == Conflict.Replace ? null : OnCollision);
+                if (written) count++;
             }
             catch (Exception e) when (recoveryLog != null &&
                 (e is InvalidDataException || e is SharpCompressException || e is EndOfStreamException))

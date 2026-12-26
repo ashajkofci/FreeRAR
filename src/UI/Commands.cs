@@ -181,7 +181,7 @@ internal sealed partial class MainForm
         });
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.3.2\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            "FreeRAR 0.3.3\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
             L.T("This project is independent of RARLAB and win.rar GmbH.") +
             "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
@@ -264,22 +264,22 @@ internal sealed partial class MainForm
         return new[] { TargetArchive() };
     }
 
-    bool SetPassword()
+    bool SetPassword(Form owner = null)
     {
-        string value = Dialog.Prompt(this, L.T("Archive password"), L.T("Password for reading archives (leave blank to clear)"), "", true);
+        string value = Dialog.Prompt(owner ?? this, L.T("Archive password"), L.T("Password for reading archives (leave blank to clear)"), "", true);
         if (value == null) return false;
         password = value.Length == 0 ? null : value;
         status.Text = password == null ? L.T("Password cleared") : L.T("Password set for this session");
         return password != null;
     }
 
-    T WithPassword<T>(Func<T> operation)
+    T WithPassword<T>(Func<T> operation, Func<bool> prompt = null)
     {
         try { return operation(); }
         catch (Exception e) when (e is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException ||
             e.Message.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            if (!SetPassword()) throw new OperationCanceledException();
+            if (!(prompt?.Invoke() ?? SetPassword())) throw new OperationCanceledException();
             return operation();
         }
     }
@@ -346,19 +346,26 @@ internal sealed partial class MainForm
 
     static string EditNotice() => L.T("\r\n\r\nRebuilding can change compression and other archive metadata.");
 
-    void Extract(bool quick = false, string[] shellPaths = null)
+    void Extract(bool quick = false, string[] shellPaths = null, string shellVerb = null, bool background = false)
     {
         string[] paths = shellPaths ?? TargetArchives();
         bool batch = paths.Length > 1;
         string target = batch ? directory : Path.Combine(OutputFolder(paths[0]), Path.GetFileName(Formats.Stem(paths[0])));
-        var conflict = Conflict.Skip;
+        bool shell = shellPaths != null;
+        background |= settings.BackgroundExtraction;
+        var conflict = shell ? Conflict.Ask : Conflict.Skip;
         var update = FreeRAR.Update.All;
         bool display = false, flatten = false, preserve = true;
         string include = "*", exclude = "";
         if (!quick)
         {
-            using var dialog = new ExtractDialog(target, batch);
-            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            using var dialog = new ExtractDialog(target, batch, background);
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                if (shell) Close();
+                return;
+            }
+            background = dialog.BackgroundExtraction;
             target = dialog.Destination;
             conflict = dialog.Conflict;
             update = dialog.UpdateMode;
@@ -370,18 +377,37 @@ internal sealed partial class MainForm
             if (dialog.Password.Length > 0) password = dialog.Password;
         }
         string[] selected = Inside ? KeysSelected : null;
-        int count = 0;
-        string[] folders = batch ? Paths.BatchFolders(target, paths) : new[] { target };
-        for (int i = 0; i < paths.Length; i++)
+        string[] folders = quick && shell ? ShellFolders(paths, shellVerb)
+            : batch ? Paths.BatchFolders(target, paths) : new[] { target };
+        string selectedPrefix = prefix;
+        RunExtraction();
+
+        async void RunExtraction()
         {
-            string path = paths[i], folder = folders[i];
-            count += WithPassword(() => Dialog.Run(this, L.T("Extracting files"), job =>
-                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix,
-                    include: include, exclude: exclude, preserve: preserve)));
+            try
+            {
+                using var progress = new ExtractionProgress(this, shell);
+                int count = await progress.RunAsync(job =>
+                {
+                    int total = 0;
+                    for (int i = 0; i < paths.Length; i++)
+                    {
+                        job.Item(Path.GetFileName(paths[i]));
+                        total += WithPassword(() => new ArchiveReader(paths[i], password).Extract(
+                            folders[i], job, selected, conflict, progress.AskReplace, update, flatten,
+                            selectedPrefix, include: include, exclude: exclude, preserve: preserve),
+                            () => progress.Ask(() => SetPassword(progress)));
+                    }
+                    return total;
+                }, background);
+                if (!Inside && !shell) LoadDisk(directory, paths[0]);
+                status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {target}";
+                if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+            }
+            catch (OperationCanceledException) { status.Text = L.T("Cancelled"); }
+            catch (Exception e) { ShowError(e); }
+            finally { if (shell) Close(); }
         }
-        if (!Inside && shellPaths == null) LoadDisk(directory, paths[0]);
-        status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {target}";
-        if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     void Test() => TestPaths(TargetArchives());

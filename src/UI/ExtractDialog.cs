@@ -10,12 +10,13 @@ internal sealed class ExtractDialog : Dialog
 {
     readonly TextBox destination;
     readonly RadioButton[] conflict, update;
-    readonly CheckBox display, flatten, preserve;
+    readonly CheckBox display, flatten, preserve, background;
     readonly TextBox include, exclude, password;
     public string Include => include.Text;
     public string Exclude => exclude.Text;
     public string Password => password.Text;
     public bool Preserve => preserve.Checked;
+    public bool BackgroundExtraction => background.Checked;
     readonly string directory;
     public string Destination => Paths.Resolve(directory, destination.Text);
     public Conflict Conflict => (Conflict)Array.FindIndex(conflict, r => r.Checked);
@@ -23,7 +24,7 @@ internal sealed class ExtractDialog : Dialog
     public bool ShowFolder => display.Checked;
     public bool Flatten => flatten.Checked;
 
-    public ExtractDialog(string initial, bool batch = false) : base(L.T("Extraction path and options"), 570, 458)
+    public ExtractDialog(string initial, bool batch = false, bool startInBackground = false) : base(L.T("Extraction path and options"), 570, 458)
     {
         directory = batch ? initial : Path.GetDirectoryName(initial);
         var tabs = Put(this, new TabControl(), 12, 12, 546, 390);
@@ -37,6 +38,8 @@ internal sealed class ExtractDialog : Dialog
         exclude = Put(advanced, new TextBox(), 17, 104, 498);
         Caption(advanced, L.T("Use * and ? in file names. Separate patterns with a semicolon."), 17, 142, 502, 40);
         preserve = Put(advanced, new CheckBox { Text = L.T("Restore file modification times"), Checked = true }, 17, 190, 494);
+        background = Put(advanced, new CheckBox { Text = L.T("Background extraction"), Checked = startInBackground },
+            17, 216, 494);
         Caption(advanced, L.T("Archive password (blank uses the session password)"), 17, 245, 490);
         password = Put(advanced, new TextBox { UseSystemPasswordChar = true }, 17, 268, 498);
         Caption(page, batch ? L.T("Destination path (each archive gets its own subfolder)") : L.T("Destination path (will be created if needed)"), 14, 13, 505);

@@ -1,4 +1,4 @@
-# FreeRAR 0.3.2
+# FreeRAR 0.3.3
 
 **Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
@@ -10,7 +10,7 @@ Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows
 
 ## Install on Windows x64
 
-Run **FreeRAR-0.3.2-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
+Run **FreeRAR-0.3.3-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
 - **Just me** is the default. Leave **Install for all users** off to install under `%LOCALAPPDATA%\Programs\FreeRAR` without requesting administrator rights.
 - **Install for all users** puts FreeRAR in the 64-bit Program Files folder. Windows requests administrator approval when elevation is required. Declining returns you to setup with your choices intact. The Start menu shortcut, optional desktop shortcut, file handlers and Explorer menu are shared. Changes to shared integration and removal also require administrator rights.
@@ -54,6 +54,8 @@ Additional readers cover JAR, supported ZIPX methods, BZIP2, XZ, Lzip, Zstandard
 - **Open** — Ctrl+O, drag an archive onto the window or double-click it. Enter goes in, Backspace goes up, F4 edits the address. Double-click a nested archive to browse a temporary read-only copy. Save a copy to edit it.
 - **Add** — Alt+A uses selected files and folders. General chooses format, method and update behavior. Advanced sets the password, solid compression, dictionary, name encryption, recovery percentage and split size. RAR-specific controls are disabled for other formats. Use Files to change inputs, Backup for dated names or copies, and Profiles to reuse settings without saving passwords.
 - **Extract** — Alt+E chooses the destination, update and conflict behavior. Advanced filters names with masks such as `*.txt;*.md`. With no selection inside an archive, extraction covers the current folder. Multiple archives selected on disk use distinct subfolders. Alt+W skips conflicts.
+- **Background extraction** — Click **Background** in the progress window to move the operation to the Windows notification area. Click its icon to restore it or right-click to pause, continue or cancel. Overwrite and password questions bring the window back. The file manager returns when the batch ends. Quick actions started in Explorer exit on completion.
+- Choose **Extract To → Advanced → Background extraction** for one job or **Options → Settings → Background extraction** to start future jobs there, including Explorer commands. From a console use `FreeRAR.exe --folder --background "C:\Data\example.rar"`. The switch also works after `--here`, `--separate` and `--extract`. The alias `-ibck` is accepted in the same position.
 - **Test and inspect** — Alt+T verifies data with available checksums. Alt+V previews text or hex without launching a member. F3 finds names and patterns. Ctrl+I prints small text files. Ctrl+P sets a read password for the session.
 - **Copy and edit** — Ctrl+C stages files for Explorer. Paste before closing FreeRAR. Ctrl+V adds files. F2 renames. Delete asks for confirmation. Ctrl+F saves a favorite.
 - **Protect and repair** — Alt+M changes a RAR or ZIP comment. Alt+P adds a RAR recovery record. Alt+L writes the RAR 5 edit-lock flag on eligible archives. This flag discourages changes and provides no confidentiality. Alt+R can use an existing recovery record or salvage readable entries to a separate ZIP.
@@ -77,5 +79,7 @@ Use Windows x64, the .NET SDK (tested with 9.0.302), .NET Framework 4.8 Develope
 ```
 
 The first command downloads a pinned NSIS compiler into the ignored build directory and verifies both package hashes. Skip it if makensis.exe is on PATH or MAKENSIS is set. The build restores locked dependencies, compiles, tests, and writes Windows ZIP and setup EXE files under **artifacts**. Use **-PortableOnly** to skip NSIS. The optional **-Interop** suite uses local 7-Zip, UnRAR and Windows tar as independent test tools. The shipped programs do not require them.
+
+After a build, run `.\tests\bin\Release\net48\FreeRAR.Tests.exe --stress` to time independent extractions at 1, 2, 4 and 8 workers. Each of three runs per worker count extracts 24 files across six formats and verifies SHA-256 outside the timer. The test uses temporary storage. Files in a single selection still extract in order. Pause takes effect at the next processing checkpoint.
 
 The source includes a [feature comparison](FEATURES.md), project plan and review log under **docs**. FreeRAR's original code and artwork use the [MIT license](LICENSE). See [dependency notices](THIRD-PARTY-NOTICES.txt) for the separately licensed libraries, including Apache-2.0 for rars.
