@@ -33,6 +33,8 @@ internal static class Integration
 
     static void DeleteValue(RegistryKey root, string path, string name)
     {
+        using var existing = root.OpenSubKey(path);
+        if (existing?.GetValue(name) == null) return;
         using var key = root.OpenSubKey(path, true);
         key?.DeleteValue(name, false);
     }
@@ -161,7 +163,7 @@ internal static class Integration
             Configure(Registry.CurrentUser, Application.ExecutablePath, selected, shell);
             return true;
         }
-        if (shell == ShellEnabled() && selected.SequenceEqual(Current(), StringComparer.OrdinalIgnoreCase)) return true;
+        if (shell == ShellEnabled() && selected.OrderBy(s => s).SequenceEqual(Current().OrderBy(s => s))) return true;
         string types = string.Join(",", selected);
         try
         {
@@ -177,6 +179,12 @@ internal static class Integration
 
     public static bool InstallerCommand(string[] args)
     {
+        if (args.Length > 0 && args[0] is "--register-machine" or "--unregister-machine" or "--configure-machine" or "--finish-machine"
+            && !MachineInstall)
+        {
+            Environment.ExitCode = 87;
+            return true;
+        }
         if (args.Length == 2 && args[0] == "--register-machine" && MachineInstall)
             RegisterMachine(Registry.LocalMachine, int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture));
         else if (args.Length == 1 && args[0] == "--unregister-machine" && MachineInstall)

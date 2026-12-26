@@ -67,6 +67,7 @@ Function MachineInstall
         Quit
     ${EndIf}
     IntOp $1 $0 + 0
+    ; Language index 0 (automatic) through 22, plus eight selection bits.
     ${If} $0 != $1
     ${OrIf} $1 < 0
     ${OrIf} $1 > 5887
@@ -76,7 +77,9 @@ Function MachineInstall
     StrCpy $Machine $1
     IntOp $Shortcut $Machine & 128
     SetShellVarContext all
+!ifndef VERIFY
     StrCpy $INSTDIR "$PROGRAMFILES64\FreeRAR"
+!endif
     StrCpy $UninstallKey "${UNINSTALL}.AllUsers"
 FunctionEnd
 
@@ -98,7 +101,6 @@ Function .onInit
     StrCpy $Locale "auto"
     StrCpy $Machine ""
     StrCpy $UninstallKey "${UNINSTALL}"
-!ifndef VERIFY
     ${GetParameters} $1
     ClearErrors
     ${GetOptions} $1 "/ALLUSERS=" $0
@@ -106,7 +108,6 @@ Function .onInit
         Call MachineInstall
         Return
     ${EndIf}
-!endif
     ${IfNot} ${Silent}
         InitPluginsDir
         SetOutPath "$PLUGINSDIR"
@@ -129,6 +130,7 @@ Function .onInit
         ${EndIf}
         ReadINIStr $0 "$PLUGINSDIR\options.ini" "Options" "AllUsers"
         ${If} $0 == 1
+!ifndef VERIFY
             ; The approved child has already installed the shared files.
             ; Only the initiating account gets preferences and Default apps.
             SetOutPath "$PROGRAMFILES64\FreeRAR"
@@ -138,6 +140,7 @@ Function .onInit
             ${OrIf} $1 != 0
                 SetErrorLevel 2
             ${EndIf}
+!endif
             Quit
         ${EndIf}
     ${EndIf}
@@ -177,7 +180,7 @@ Section "FreeRAR"
     ${EndIf}
     ${If} ${Errors}
     ${OrIf} $0 != 0
-        MessageBox MB_OK|MB_ICONEXCLAMATION "FreeRAR was copied. Open Options > Windows integration to finish registration."
+        MessageBox MB_OK|MB_ICONEXCLAMATION "FreeRAR was copied. Open Options > Windows integration to finish registration." /SD IDOK
         SetErrorLevel 2
     ${EndIf}
 !endif
