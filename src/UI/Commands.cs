@@ -239,29 +239,30 @@ internal sealed partial class MainForm
         using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         string path = editing ? archive : dialog.Destination;
-        bool replace = File.Exists(path);
+        var options = dialog.Options;
+        bool replace = File.Exists(path) && options.VolumeBytes == 0;
         bool merge = replace && dialog.Merge;
         if (editing && !replace) throw new IOException("The open archive no longer exists.");
         if (merge && !Confirm("Update this archive and replace matching entries?\r\n" + path +
-            EditNotice(dialog.ExternalRar, path))) return;
+            EditNotice())) return;
         if (!merge && replace && !Confirm("Replace the entire existing archive?\r\n" + path)) return;
         int level = dialog.Level;
-        bool verify = dialog.Verify, external = dialog.ExternalRar;
+        bool verify = dialog.Verify;
         Dialog.Run(this, "Creating archive", job =>
         {
             if (merge) ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, inputs, editing ? prefix : "",
-                level: level, useRarTool: external);
-            else ArchiveWriter.Create(path, inputs, job, level, replace, verify, external);
+                level: level, rar: options);
+            else ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
             return true;
         });
+        if (options.VolumeBytes != 0) path = RarEngine.FirstPart(path);
+        if (options.Password != null) password = options.Password;
         if (editing || dialog.OpenAfter) OpenArchive(path, editing ? prefix : "");
         else LoadDisk(Path.GetDirectoryName(path), path);
         status.Text = "Archive saved  •  " + Path.GetFileName(path);
     }
 
-    string EditNotice(bool compressed = false, string path = null) =>
-        "\r\n\r\nRebuilding keeps file contents and may discard archive metadata." +
-        (Formats.Suffix(path ?? archive) == ".rar" && !compressed ? " This RAR will use Store mode." : "");
+    static string EditNotice() => "\r\n\r\nRebuilding can change compression and other archive metadata.";
 
     void Extract(bool quick = false)
     {

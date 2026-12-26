@@ -1,0 +1,17 @@
+[package]
+name = "freerar-engine"
+version = "0.2.0"
+edition = "2021"
+license = "MIT"
+publish = false
+
+[dependencies]
+rars = "=0.13.6"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+strip = true
+lto = "thin"
+codegen-units = 1
+panic = "abort"

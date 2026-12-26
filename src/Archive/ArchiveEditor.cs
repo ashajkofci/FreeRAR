@@ -10,7 +10,7 @@ internal static class ArchiveEditor
 {
     public static void Rewrite(ArchiveReader reader, Job job, string[] add = null, string folder = "",
         string[] remove = null, string rename = null, string newName = null, string copyTo = null,
-        List<string> recoveryLog = null, int level = 5, bool useRarTool = false)
+        List<string> recoveryLog = null, int level = 5, RarOptions rar = null)
     {
         string path = reader.FileName;
         var original = new FileInfo(path);
@@ -18,7 +18,19 @@ internal static class ArchiveEditor
         var date = original.LastWriteTimeUtc;
         if (copyTo != null && Paths.Same(Path.GetFullPath(copyTo), Path.GetFullPath(path)))
             throw new IOException("Choose a different destination for the copy.");
-        if (reader.List(job).Any(m => m.Encrypted))
+        if (Formats.Suffix(path) == ".rar" && recoveryLog == null)
+        {
+            var info = reader.Info(job);
+            if (info.Split || info.Hidden || (copyTo == null && info.Locked))
+                throw new IOException("Locked, split and encrypted archives cannot be edited. Extract a copy first.");
+            if (copyTo == null)
+            {
+                rar ??= new RarOptions { Solid = info.Solid };
+                rar.Comment ??= info.Comment;
+                if (info.Protected && rar.Recovery == 0) rar.Recovery = 3;
+            }
+        }
+        if (recoveryLog == null && reader.List(job).Any(m => m.Encrypted))
             throw new IOException("Editing an encrypted archive could remove protection. Extract it first.");
         string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);
@@ -53,7 +65,7 @@ internal static class ArchiveEditor
                 throw new IOException("Archive changed during editing. Refresh and try again.");
             string[] roots = Directory.GetFileSystemEntries(stage);
             if (roots.Length == 0) throw new IOException("The result would be empty. The original archive is unchanged.");
-            ArchiveWriter.Create(copyTo ?? path, roots, job, level, replace: copyTo == null, useRarTool: useRarTool,
+            ArchiveWriter.Create(copyTo ?? path, roots, job, level, replace: copyTo == null, rar: rar,
                 zone: Origin.Read(path));
         }
         finally { Directory.Delete(stage, true); }

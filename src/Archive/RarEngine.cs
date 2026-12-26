@@ -1,0 +1,203 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Web.Script.Serialization;
+
+namespace FreeRAR;
+
+internal sealed class RarOptions
+{
+    public bool Solid { get; set; }
+    public bool HideNames { get; set; }
+    public bool QuickOpen { get; set; }
+    public bool StrongHash { get; set; }
+    public string Comment { get; set; }
+    public int Recovery { get; set; }
+    public long Dictionary { get; set; }
+    public long VolumeBytes { get; set; }
+    [ScriptIgnore] public string Password { get; set; }
+}
+
+internal sealed class RarInfo
+{
+    public string Comment { get; set; }
+    public bool Locked { get; set; }
+    public bool Protected { get; set; }
+    public bool Solid { get; set; }
+    public bool Hidden { get; set; }
+    public bool Split { get; set; }
+    public int Volumes { get; set; }
+}
+
+internal static class RarEngine
+{
+    static readonly Encoding Utf8 = new UTF8Encoding(false, true);
+    static JavaScriptSerializer Json() => new() { MaxJsonLength = 16 * 1024 * 1024 };
+
+    static string Run(Job job, object request, Action<Stream> consume = null)
+    {
+        job.Check();
+        string dir = AppDomain.CurrentDomain.BaseDirectory;
+        using var child = Process.Start(new ProcessStartInfo(Path.Combine(dir, "freerar-engine.exe")) {
+            WorkingDirectory = dir, CreateNoWindow = true, UseShellExecute = false, RedirectStandardInput = true,
+            RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Utf8,
+            StandardOutputEncoding = Utf8
+        });
+        void Stop()
+        {
+            try { if (!child.HasExited) child.Kill(); }
+            catch (InvalidOperationException) { }
+        }
+        using var cancel = job.OnCancel(Stop);
+        var errors = child.StandardError.ReadToEndAsync();
+        try
+        {
+            byte[] bytes = Utf8.GetBytes(Json().Serialize(request));
+            child.StandardInput.BaseStream.Write(bytes, 0, bytes.Length);
+            child.StandardInput.Close();
+            var stream = child.StandardOutput.BaseStream;
+            string result = "";
+            if (consume != null) consume(stream);
+            else result = child.StandardOutput.ReadToEnd();
+            child.WaitForExit();
+            job.Check();
+            if (child.ExitCode != 0) throw new InvalidDataException(errors.Result.Trim());
+            return result;
+        }
+        catch (EndOfStreamException)
+        {
+            job.Check();
+            Stop();
+            throw new InvalidDataException("RAR read failed. " + errors.Result.Trim());
+        }
+        finally { Stop(); child.WaitForExit(); }
+    }
+
+    public static RarInfo Info(string path, string password, Job job) =>
+        Json().Deserialize<RarInfo>(Run(job, new { operation = "info", path, password }));
+
+    public static void Repair(string path, string destination, string password, Job job)
+    {
+        Paths.Publish(destination, false, temp =>
+        {
+            Run(job, new { operation = "repair", path, destination = temp, password });
+            Run(job, new { operation = "test", path = temp, password });
+            Origin.Apply(temp, Origin.Read(path));
+        });
+    }
+
+    public static string Create(string path, string[] inputs, int level, RarOptions options, Job job)
+    {
+        job.Item("Creating RAR archive…");
+        return Run(job, new { operation = "create", path, inputs, level, options, password = options.Password });
+    }
+
+    public static string FirstPart(string path) => Directory.GetFiles(Path.GetDirectoryName(path),
+        Path.GetFileName(Formats.Stem(path)) + ".part*.rar")
+        .First(file => System.Text.RegularExpressions.Regex.IsMatch(file, @"\.part0*1\.rar$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+
+    public static void Split(string path, string[] inputs, int level, RarOptions options, Job job)
+    {
+        string directory = Path.GetDirectoryName(path);
+        string stage = Path.Combine(directory, ".FreeRAR-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        var moved = new List<string>();
+        try
+        {
+            string target = Path.Combine(stage, Path.GetFileName(path));
+            string first = Json().Deserialize<string[]>(Create(target, inputs, level, options, job)).First();
+            job.Item("Verifying volumes…");
+            Run(job, new { operation = "test", path = first, password = options.Password });
+            var files = Directory.GetFiles(stage, "*.rar");
+            var targets = files.Select(file => Paths.Target(directory, Path.GetFileName(file))).ToArray();
+            if (targets.Any(File.Exists)) throw new IOException("Choose another name. A volume already exists.");
+            job.Check();
+            for (int i = 0; i < files.Length; i++)
+            {
+                File.Move(files[i], targets[i]);
+                moved.Add(targets[i]);
+            }
+        }
+        catch
+        {
+            foreach (string file in moved) File.Move(file, Path.Combine(stage, Path.GetFileName(file)));
+            throw;
+        }
+        finally { Directory.Delete(stage, true); }
+    }
+
+    public static List<Member> List(string path, string password, Job job)
+    {
+        var result = new List<Member>();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var json = Json();
+        Run(job, new { operation = "list", path, password }, stream =>
+        {
+            using var reader = new StreamReader(stream, Utf8);
+            while (reader.ReadLine() is string line)
+            {
+                job.Check();
+                var m = json.Deserialize<Member>(line);
+                m.Key = Paths.Member(m.Key);
+                if (!seen.Add(m.Key)) throw new InvalidDataException("Duplicate name in RAR: " + m.Key);
+                if (m.UnixTime.HasValue) m.Modified = DateTimeOffset.FromUnixTimeSeconds(m.UnixTime.Value).UtcDateTime;
+                result.Add(m);
+            }
+        });
+        return result;
+    }
+
+    public static void Visit(string path, string password, Job job, bool data, Action<Member, Func<Stream>> visit)
+    {
+        var entries = List(path, password, job);
+        if (!data) { foreach (var m in entries) visit(m, null); return; }
+        Run(job, new { operation = "stream", path, password }, stream =>
+        {
+            using var reader = new BinaryReader(stream, Utf8, true);
+            foreach (var item in entries)
+            {
+                job.Check();
+                int length = reader.ReadInt32();
+                if (length <= 0 || length > 2 * 1024 * 1024 ||
+                    Paths.Member(Utf8.GetString(reader.ReadBytes(length))) != item.Key)
+                    throw new InvalidDataException("RAR contents changed during extraction.");
+                using var input = new Payload(reader);
+                visit(item, () => input);
+                if (!item.Folder) input.CopyTo(Stream.Null);
+            }
+            if (stream.ReadByte() != -1) throw new InvalidDataException("Unexpected RAR payload.");
+        });
+    }
+
+    sealed class Payload(BinaryReader reader) : Stream
+    {
+        int remaining;
+        bool ended;
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            if (count == 0 || ended) return 0;
+            if (remaining == 0)
+            {
+                remaining = reader.ReadInt32();
+                if (remaining == 0) { ended = true; return 0; }
+                if (remaining < 0 || remaining > 1024 * 1024) throw new InvalidDataException("Invalid RAR chunk.");
+            }
+            int n = reader.Read(buffer, offset, Math.Min(remaining, count));
+            if (n == 0) throw new EndOfStreamException();
+            remaining -= n;
+            return n;
+        }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    }
+}

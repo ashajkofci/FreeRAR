@@ -143,7 +143,7 @@ internal sealed class AddDialog : Dialog
     public bool Merge => mode.SelectedIndex == 0;
     public bool Verify => verify.Checked;
     public bool OpenAfter => open.Checked;
-    public bool ExternalRar => suffix == ".rar" && method.SelectedIndex > 0;
+    public RarOptions Options { get; private set; }
     public int Level => method.Text.StartsWith("Fast") ? 1 : method.Text.StartsWith("Best") ? 9 :
         method.SelectedIndex == 0 && (suffix == ".rar" || suffix == ".tar") ? 0 : 5;
 
@@ -156,8 +156,36 @@ internal sealed class AddDialog : Dialog
         var tabs = Put(this, new TabControl(), 12, 12, 526, 322);
         var page = new TabPage("General") { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
+        var advanced = new TabPage("Advanced") { UseVisualStyleBackColor = true };
+        var comments = new TabPage("Comment") { UseVisualStyleBackColor = true };
+        tabs.TabPages.Add(advanced);
+        var protection = Put(advanced, new GroupBox { Text = "Encryption" }, 15, 10, 484, 122);
+        Caption(protection, "Password", 13, 24, 193);
+        Caption(protection, "Confirm password", 250, 24, 193);
+        var secret = Put(protection, new TextBox { UseSystemPasswordChar = true }, 14, 45, 216);
+        var repeat = Put(protection, new TextBox { UseSystemPasswordChar = true }, 250, 45, 216);
+        var hide = Put(protection, new CheckBox { Text = "Encrypt file names" }, 14, 79, 225);
+        var show = Put(protection, new CheckBox { Text = "Show password" }, 250, 79, 215);
+        show.CheckedChanged += (_, _) => secret.UseSystemPasswordChar = repeat.UseSystemPasswordChar = !show.Checked;
+
+        var rar = Put(advanced, new GroupBox { Text = "RAR 5 options" }, 15, 140, 484, 141);
+        var solid = Put(rar, new CheckBox { Text = "Create solid archive" }, 14, 22, 190);
+        var quick = Put(rar, new CheckBox { Text = "Quick open record" }, 14, 53, 190);
+        var hash = Put(rar, new CheckBox { Text = "BLAKE2sp checksums" }, 14, 84, 190);
+        Caption(rar, "Recovery (%)", 216, 26, 118);
+        var recovery = Put(rar, new NumericUpDown { Maximum = 100 }, 353, 22, 110);
+        Caption(rar, "Split volumes (MiB)", 216, 58, 135);
+        var volumes = Put(rar, new NumericUpDown { Maximum = 1048576, Enabled = !editing }, 353, 54, 110);
+        Caption(rar, "Dictionary", 216, 90, 116);
+        var dictionary = Choices(rar, new[] { "Automatic", "1 MiB", "4 MiB", "16 MiB", "32 MiB" }, 0, 353, 86, 110);
+        Caption(rar, "Use zero to disable recovery or splitting.", 14, 116, 409);
+
+        Caption(comments, "Archive comment", 15, 14, 420);
+        var note = Put(comments, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
+            AcceptsReturn = true, MaxLength = 16000 }, 15, 36, 484, 242);
         var files = new TabPage("Files");
         tabs.TabPages.Add(files);
+        tabs.TabPages.Add(comments);
         var sourceList = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true };
         sourceList.Items.AddRange(sources);
         files.Controls.Add(sourceList);
@@ -201,25 +229,46 @@ internal sealed class AddDialog : Dialog
             if (suffix == ".rar" || suffix == ".tar")
             {
                 method.Items.Add("Store (no compression)");
-                if (suffix == ".rar" && File.Exists(ArchiveWriter.RarTool))
-                    method.Items.AddRange(new[] { "Fast (Rar.exe)", "Normal (Rar.exe)", "Best (Rar.exe)" });
-                method.SelectedIndex = 0;
+                if (suffix == ".rar") method.Items.AddRange(new[] { "Fast", "Normal", "Best" });
+                method.SelectedIndex = suffix == ".rar" ? 2 : 0;
             }
             else
             {
                 method.Items.AddRange(suffix == ".zip" ? new[] { "Fast", "Normal" } : new[] { "Fast", "Normal", "Best" });
                 method.SelectedIndex = 1;
             }
+            rar.Enabled = hide.Enabled = suffix == ".rar";
+            protection.Enabled = note.Enabled = suffix is ".rar" or ".zip";
             method.Enabled = method.Items.Count > 1;
             mode.Enabled = !editing && suffix != ".gz";
             mode.SelectedIndex = suffix == ".gz" && !editing ? 1 : 0;
-            hint.Text = suffix == ".rar" ? "FreeRAR stores RAR 5 files without compression. Compressed methods use your separately installed Rar.exe under its own license."
+            hint.Text = suffix == ".rar" ? "Advanced includes encryption, solid compression, recovery and split volumes."
                 : suffix == ".gz" ? "GZ compresses one file. Use TAR.GZ for folders or multiple files."
                 : editing ? "Adds files to the current archive and replaces matching names." : $"{sources.Length:N0} selected  •  Review the selection on the Files tab.";
         }
         foreach (var f in formats) f.CheckedChanged += (_, _) => { if (f.Checked) SelectFormat(); };
         SelectFormat();
         var ok = Footer();
+        FormClosing += (_, e) =>
+        {
+            if (DialogResult != DialogResult.OK) return;
+            bool useRar = suffix == ".rar";
+            if (secret.Text != repeat.Text || (hide.Checked && hide.Enabled && secret.TextLength == 0) ||
+                (!protection.Enabled && secret.TextLength != 0))
+            {
+                tabs.SelectedTab = advanced;
+                MessageBox.Show(this, "Check the password and its confirmation. Choose RAR or ZIP for encryption.");
+                e.Cancel = true;
+                return;
+            }
+            Options = new RarOptions {
+                Password = secret.TextLength > 0 ? secret.Text : null, HideNames = useRar && hide.Checked,
+                Solid = useRar && solid.Checked, QuickOpen = useRar && quick.Checked, StrongHash = useRar && hash.Checked,
+                Comment = note.Enabled && note.TextLength > 0 ? note.Text : null,
+                Recovery = useRar ? (int)recovery.Value : 0, VolumeBytes = useRar ? (long)volumes.Value << 20 : 0,
+                Dictionary = useRar ? (long)new[] { 0, 1, 4, 16, 32 }[dictionary.SelectedIndex] << 20 : 0
+            };
+        };
         name.TextChanged += (_, _) => ok.Enabled = !string.IsNullOrWhiteSpace(name.Text);
         Shown += (_, _) => { name.Focus(); name.SelectAll(); };
     }

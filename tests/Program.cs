@@ -49,7 +49,7 @@ internal static class Program
         bool single = suffix == ".gz";
         string path = Path.Combine(Root, (compress ? "compressed" : "archive") + suffix);
         string destination = path + ".out";
-        ArchiveWriter.Create(path, new[] { single ? Sample : Data }, Job, useRarTool: compress);
+        ArchiveWriter.Create(path, new[] { single ? Sample : Data }, Job, level: suffix == ".rar" && !compress ? 0 : 5);
         var reader = new ArchiveReader(path);
         string key = single ? "sample.txt" : "My data/sample.txt";
         var entries = reader.List(Job);
@@ -93,7 +93,55 @@ internal static class Program
             });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));
-            if (external) Check("compressed RAR", () => RoundTrip(".rar", true, true));
+            Check("compressed RAR", () =>
+            {
+                RoundTrip(".rar", external, true);
+                Assert(new FileInfo(Path.Combine(Root, "compressed.rar")).Length < 75000);
+            });
+            foreach (string suffix in new[] { ".rar", ".zip" })
+                Check("encrypted " + suffix, () =>
+                {
+                    string path = Path.Combine(Root, "secret" + suffix);
+                    var opts = new RarOptions { Password = "test-archive", HideNames = suffix == ".rar",
+                        Solid = true, QuickOpen = true, Comment = "Archive note" };
+                    ArchiveWriter.Create(path, new[] { Data }, Job, rar: opts);
+                    var reader = new ArchiveReader(path, opts.Password);
+                    Assert(reader.Test(Job) == 5);
+                    Assert(reader.Extract(path + ".out", Job) == 3);
+                    Assert(File.ReadAllText(Path.Combine(path + ".out", "My data", "sample.txt")) == File.ReadAllText(Sample));
+                    Reject<Exception>(() => new ArchiveReader(path, "incorrect").Test(Job));
+                    Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, remove: new[] { "My data/sample.txt" }));
+                    if (suffix == ".rar") Assert(reader.Info(Job).Hidden && reader.Info(Job).Comment == opts.Comment);
+                    if (external) External(@"C:\Program Files\7-Zip\7z.exe", $"t -ptest-archive \"{path}\"");
+                });
+            Check("split RAR", () =>
+            {
+                string path = Path.Combine(Root, "set.rar");
+                var opts = new RarOptions { VolumeBytes = 65536 };
+                ArchiveWriter.Create(path, new[] { Data }, Job, level: 0, rar: opts);
+                var first = RarEngine.FirstPart(path);
+                var reader = new ArchiveReader(first);
+                Assert(reader.Info(Job).Volumes > 1);
+                Assert(reader.Extract(path + ".out", Job) == 3);
+                Assert(File.ReadAllText(Path.Combine(path + ".out", "My data", "sample.txt")) == File.ReadAllText(Sample));
+                Reject<IOException>(() => ArchiveWriter.Create(path, new[] { Data }, Job, level: 0, rar: opts));
+                if (external) External(@"C:\Program Files\7-Zip\7z.exe", $"t \"{first}\"");
+            });
+            Check("repair RAR using recovery data", () =>
+            {
+                string path = Path.Combine(Root, "protected.rar");
+                var opts = new RarOptions { Recovery = 10, StrongHash = true, Comment = "Hello" };
+                ArchiveWriter.Create(path, new[] { Sample }, Job, level: 0, rar: opts);
+                Assert(new ArchiveReader(path).Info(Job).Protected);
+                var bytes = File.ReadAllBytes(path);
+                bytes[8200] ^= 1;
+                File.WriteAllBytes(path, bytes);
+                Reject<Exception>(() => new ArchiveReader(path).Test(Job));
+                string dest = Path.Combine(Root, "fixed.rar");
+                RarEngine.Repair(path, dest, null, Job);
+                Assert(new ArchiveReader(dest).Preview("sample.txt", Job).SequenceEqual(File.ReadAllBytes(Sample)));
+                Assert(bytes.SequenceEqual(File.ReadAllBytes(path)));
+            });
             Check("plain GZ and GZ with non-ASCII file name", () =>
             {
                 string output = Path.Combine(Root, "unicode.gz");

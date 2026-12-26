@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -10,15 +9,12 @@ using SharpCompress.Writers;
 using SharpCompress.Writers.GZip;
 using SharpCompress.Writers.SevenZip;
 using SharpCompress.Writers.Tar;
-using System.IO.Compression;
+using ICSharpCode.SharpZipLib.Zip;
 
 namespace FreeRAR;
 
 internal static class ArchiveWriter
 {
-    public static string RarTool => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles),
-        "WinRAR", "Rar.exe");
-
     static IWriter Writer(Stream stream, string suffix, int level)
     {
         var encoding = new ArchiveEncoding { Default = Encoding.UTF8 };
@@ -55,7 +51,7 @@ internal static class ArchiveWriter
     }
 
     public static void Create(string destination, string[] sources, Job job, int level = 5,
-        bool replace = false, bool verify = true, bool useRarTool = false, byte[] zone = null)
+        bool replace = false, bool verify = true, RarOptions rar = null, byte[] zone = null)
     {
         string path = Path.GetFullPath(destination);
         string suffix = Formats.Suffix(path);
@@ -76,40 +72,51 @@ internal static class ArchiveWriter
         job.Item("Reading file list…");
         var items = roots.SelectMany(p => Walk(p, Path.GetFileName(p), job)).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
+        rar ??= new RarOptions();
+        int rarLevel = level == 0 ? 0 : level < 5 ? 1 : level < 8 ? 3 : 5;
+        if (suffix == ".rar" && rar.VolumeBytes > 0)
+        {
+            RarEngine.Split(path, roots, rarLevel, rar, job);
+            return;
+        }
         Paths.Publish(path, replace, temp =>
         {
-            if (suffix == ".rar" && useRarTool)
-                CompressRar(temp, roots, level, job);
+            if (suffix == ".rar")
+                RarEngine.Create(temp, roots, rarLevel, rar, job);
             else
             {
                 using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite);
-                var rar = suffix == ".rar" ? new StoredRar(stream) : null;
-                using var zip = suffix == ".zip" ? new ZipArchive(stream, ZipArchiveMode.Create, true, Encoding.UTF8) : null;
-                using var writer = rar == null && zip == null ? Writer(stream, suffix, level) : null;
+                using var zip = suffix == ".zip" ? new ZipOutputStream(stream) : null;
+                if (zip != null)
+                {
+                    zip.SetLevel(level);
+                    zip.Password = rar.Password;
+                    if (rar.Comment != null) zip.SetComment(rar.Comment);
+                }
+                using var writer = zip == null ? Writer(stream, suffix, level) : null;
                 foreach (var item in items)
                 {
                     job.Item(item.key);
                     var modified = File.GetLastWriteTime(item.path);
                     using var source = item.folder ? null : new SourceFile(item.path, job);
-                    if (rar != null) rar.Write(item.key, source, modified, job);
-                    else if (zip != null)
+                    if (zip != null)
                     {
-                        var compression = level == 0 ? CompressionLevel.NoCompression :
-                            level < 5 ? CompressionLevel.Fastest : CompressionLevel.Optimal;
-                        var entry = zip.CreateEntry(item.key + (item.folder ? "/" : ""), compression);
-                        if (modified.Year is >= 1980 and <= 2107) entry.LastWriteTime = modified;
-                        using var output = entry.Open();
-                        source?.CopyTo(output);
+                        var entry = new ZipEntry(item.key + (item.folder ? "/" : "")) {
+                            IsUnicodeText = true, Size = source?.Length ?? 0, DateTime = modified
+                        };
+                        if (rar.Password != null && !item.folder) entry.AESKeySize = 256;
+                        zip.PutNextEntry(entry);
+                        source?.CopyTo(zip);
+                        zip.CloseEntry();
                     }
                     else if (item.folder) writer.WriteDirectory(item.key, modified);
                     else writer.Write(item.key, source, modified);
                 }
-                rar?.Finish();
             }
             if (verify)
             {
                 job.Item("Testing archive…");
-                if (new ArchiveReader(temp).Test(job) != items.Count)
+                if (new ArchiveReader(temp, rar.Password).Test(job) != items.Count)
                     throw new InvalidDataException("Unexpected number of files in the new archive.");
             }
             job.Check();
@@ -117,26 +124,4 @@ internal static class ArchiveWriter
         });
     }
 
-    // RAR compression is opt-in. Only use the separately installed console application.
-    static void CompressRar(string temp, string[] roots, int level, Job job)
-    {
-        string folder = Path.GetDirectoryName(roots[0]);
-        if (roots.Any(p => !Paths.Same(Path.GetDirectoryName(p), folder)))
-            throw new IOException("Compressed RAR inputs must share a parent directory.");
-        string names = string.Join(" ", roots.Select(p => "\".\\" + Path.GetFileName(p) + "\""));
-        job.Item("Compressing with Rar.exe…");
-        var settings = new ProcessStartInfo(RarTool) {
-            Arguments = $"a -cfg- -ma5 -m{(level < 5 ? 1 : level < 8 ? 3 : 5)} -idq -y \"{temp}\" {names}",
-            CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = folder
-        };
-        using var process = Process.Start(settings);
-        try { while (!process.WaitForExit(100)) job.Check(); }
-        catch (OperationCanceledException)
-        {
-            if (!process.HasExited) process.Kill();
-            process.WaitForExit();
-            throw;
-        }
-        if (process.ExitCode != 0) throw new IOException($"Rar.exe failed with exit code {process.ExitCode}.");
-    }
 }

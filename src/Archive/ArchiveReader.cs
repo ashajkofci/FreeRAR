@@ -23,6 +23,7 @@ internal sealed class Member
     public uint? Crc;
     public bool Encrypted;
     public bool Gzip;
+    public long? UnixTime { get; set; }
     public string Name => Path.GetFileName(Key);
     public string Kind => Folder ? "File folder" : Formats.Supported(Name)
         ? Formats.Suffix(Name).TrimStart('.').ToUpperInvariant() + " archive"
@@ -32,12 +33,18 @@ internal sealed class Member
 internal sealed class ArchiveReader(string path, string password = null)
 {
     public string FileName => path;
+    public RarInfo Info(Job job) => RarEngine.Info(path, password, job);
     public const int PreviewLimit = 512 * 1024;
 
     delegate void VisitEntry(Member member, Func<Stream> open);
 
-    void Visit(Job job, bool readData, VisitEntry visit)
+    void Visit(Job job, bool readData, VisitEntry visit, bool salvage = false)
     {
+        if (!salvage && Formats.Suffix(path) == ".rar")
+        {
+            RarEngine.Visit(path, password, job, readData, visit.Invoke);
+            return;
+        }
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         void Accept(IEntry entry, ArchiveType type, Func<Stream> open)
         {
@@ -74,6 +81,21 @@ internal sealed class ArchiveReader(string path, string password = null)
             ArchiveEncoding = new ArchiveEncoding { Default = Encoding.UTF8 } };
         using var input = new SourceFile(path, job);
         string suffix = Formats.Suffix(path);
+        if (suffix == ".zip" && readData && password != null)
+        {
+            using var zip = new ICSharpCode.SharpZipLib.Zip.ZipFile(input) { Password = password };
+            foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry entry in zip)
+            {
+                job.Check();
+                string key = Paths.Member(entry.Name);
+                if (!seen.Add(key)) throw new InvalidDataException("Duplicate name in ZIP: " + key);
+                var item = new Member { Key = key, Folder = entry.IsDirectory, Size = entry.Size,
+                    Packed = entry.CompressedSize, Modified = entry.DateTime, Encrypted = entry.IsCrypted,
+                    Crc = entry.AESKeySize == 0 && !entry.IsDirectory ? (uint)entry.Crc : null };
+                visit(item, () => zip.GetInputStream(entry));
+            }
+            return;
+        }
         if (suffix is ".tar.gz" or ".tgz")
         {
             // Read through the end of the gzip member, including data past TAR's end markers.
@@ -206,7 +228,7 @@ internal sealed class ArchiveReader(string path, string password = null)
             {
                 recoveryLog.Add(key);
             }
-        });
+        }, recoveryLog != null);
         return count;
     }
 }
