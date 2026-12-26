@@ -105,13 +105,13 @@ Timing includes starting worker threads, decoding and writing 192 MiB per run. I
 
 The previous setup listed FreeRAR under Open with and launched the Windows settings page. That registration did not associate an extension with the FreeRAR file class. Reviewed both scopes and added reversible class mappings for selected types. Checked repeat installation, deselection, registration without binding, preservation of a later third-party choice and upgrade cleanup of the old static submenu.
 
-The first remote integration test found that a registered class can coexist with Windows returning OpenWith.exe as the effective handler. The tests now check both the executable registered with the class and the effective shell result. The application uses the actual result to list unresolved types and offers the corresponding file's Properties dialog. It does not edit the protected Windows UserChoice. The [per-user check](https://github.com/ashajkofci/source/actions/runs/52009650492/job/160808780960) verified all six requested class mappings and open commands. The hosted Windows account returned the picker for RAR, 7Z, TAR, GZ and TGZ and Explorer for ZIP. FreeRAR correctly listed all six as requiring confirmation. Registration alone therefore does not guarantee double-click ownership. A local read-only test displayed the existing .gz handler correctly. The last interactive Change selection was not exercised.
+The first remote integration test found that a registered class can coexist with Windows returning OpenWith.exe as the effective handler. The tests now check both the executable registered with the class and the effective shell result. The application uses the actual result to list unresolved types and offers the corresponding file's Properties dialog. It does not edit the protected Windows UserChoice. The [per-user check](https://github.com/ashajkofci/FreeRAR/actions/runs/52009650492/job/160808780960) verified all six requested class mappings and open commands. The hosted Windows account returned the picker for RAR, 7Z, TAR, GZ and TGZ and Explorer for ZIP. FreeRAR correctly listed all six as requiring confirmation. Registration alone therefore does not guarantee double-click ownership. A local read-only test displayed the existing .gz handler correctly. The last interactive Change selection was not exercised.
 
 ## Cycle 2 · Native Explorer commands
 
 Compared noninteractive shell queries of WinRAR 7.13 and FreeRAR for regular files, folders, single archives, mixed selections and multiple archives. FreeRAR uses original icons, direct commands, dynamic names and a native x64 COM adapter. Verified the order, translated filename placeholders, folder names, escaped ampersands and multipart and TAR.GZ stems. Reviewed command quoting and added handling for Unicode verbs. Tested separate, shared and in-place extraction on RAR and ZIP files and compared output hashes.
 
-The [Windows installation test](https://github.com/ashajkofci/source/actions/runs/52009050842) activated the registered extension and invoked its quick RAR creation and named extraction commands. Both file classes resolved to the packaged executable when queried by ProgID. On that fresh Windows image, the effective associations for RAR and 7Z still required the Windows chooser.
+The [Windows installation test](https://github.com/ashajkofci/FreeRAR/actions/runs/52009050842) activated the registered extension and invoked its quick RAR creation and named extraction commands. Both file classes resolved to the packaged executable when queried by ProgID. On that fresh Windows image, the effective associations for RAR and 7Z still required the Windows chooser.
 
 ## Cycle 3 · Packaging
 
@@ -129,7 +129,7 @@ Tightened validation of machine-only commands and avoided unnecessary write acce
 
 - Reviewed both shortcut locations, the uninstall keys and the account-specific settings behavior. Checked all 44 combinations of the two installer states and 22 UI locales at the test scale.
 - All 48 local checks passed with external interoperability enabled. The release compiled without warnings. Verified the 18 distribution files and the installer welcome page, removed the temporary installation and tested a RAR made by the portable build with 7-Zip.
-- The [branch run on GitHub](https://github.com/ashajkofci/source/actions/runs/52006228776/job/160797737797) installed for one account and all accounts on the same disposable Windows machine. It verified separate file type selections, shortcuts, Explorer registration and independent removal. The hosted runner is already elevated, so it cannot exercise the interactive Windows consent dialog.
+- The [branch run on GitHub](https://github.com/ashajkofci/FreeRAR/actions/runs/52006228776/job/160797737797) installed for one account and all accounts on the same disposable Windows machine. It verified separate file type selections, shortcuts, Explorer registration and independent removal. The hosted runner is already elevated, so it cannot exercise the interactive Windows consent dialog.
 - No changes were made to the developer computer's actual default apps or Windows installation. Send to remains an account-specific shortcut in the personal installer.
 
 # FreeRAR 0.3.0 review log
@@ -148,7 +148,7 @@ All 46 local checks passed with the optional external interoperability tests, in
 
 Verified that all 18 distribution files matched across the build output, portable ZIP, production setup payload and a temporary test installation. Checked the embedded welcome executable separately and verified cleanup with the test uninstaller. The portable build produced a RAR accepted by 7-Zip. The test installation bypassed user registration and shortcuts. The active account's file associations and defaults were left alone.
 
-The GitHub Actions branch run [52004323384](https://github.com/ashajkofci/source/actions/runs/52004323384) built and uploaded a separate 0.3.0 installer, portable ZIP and checksums. The workflow also runs on the default branch. The project notice is included in both distributions. It clarifies attribution and licensing and does not constitute trademark clearance.
+The GitHub Actions branch run [52004323384](https://github.com/ashajkofci/FreeRAR/actions/runs/52004323384) built and uploaded a separate 0.3.0 installer, portable ZIP and checksums. The workflow also runs on the default branch. The project notice is included in both distributions. It clarifies attribution and licensing and does not constitute trademark clearance.
 
 # FreeRAR 0.2.0 review log
 

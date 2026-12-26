@@ -6,7 +6,7 @@ FreeRAR is an MIT-licensed Windows archive manager. The application uses Windows
 
 ## Download from GitHub
 
-Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows/windows.yml) and select a successful run for a commit you trust. Its artifacts include the setup executable, portable ZIP and SHA256SUMS.txt. Sign in to GitHub to download Actions artifacts. Pushes, pull requests and manual runs use the same build and test script.
+Open [Windows installers](https://github.com/ashajkofci/FreeRAR/actions/workflows/windows.yml) and select a successful run for a commit you trust. Its artifacts include the setup executable, portable ZIP and SHA256SUMS.txt. Sign in to GitHub to download Actions artifacts. Pushes, pull requests and manual runs use the same build and test script.
 
 ## Install on Windows x64
 
