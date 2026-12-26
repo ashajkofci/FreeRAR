@@ -48,7 +48,7 @@ wstring stem(const wstring& path, bool folder, bool extracting) {
     auto name = leaf(path);
     if (folder) return name;
     auto dot = name.find_last_of(L'.');
-    if (dot != wstring::npos && dot != 0) name.resize(dot);
+    if (dot != wstring::npos && (dot != 0 || extracting)) name.resize(dot);
     if (extracting && ends(name, L".tar") && (ends(path,L".gz") || ends(path,L".bz2") ||
         ends(path,L".xz") || ends(path,L".lz") || ends(path,L".zst") || ends(path,L".z")))
         name.resize(name.size() - 4);
@@ -57,6 +57,17 @@ wstring stem(const wstring& path, bool folder, bool extracting) {
         _wcsnicmp(name.c_str()+dot, L".part", 5) == 0 &&
         name.find_first_not_of(L"0123456789", dot+5) == wstring::npos)
         name.resize(dot);
+    if (extracting) {
+        while (!name.empty() && (name.back() == L'.' || name.back() == L' ')) name.pop_back();
+        if (name.empty()) name = L"Archive";
+        const auto parent = path.substr(0, path.find_last_of(L"\\/") + 1);
+        const auto base = name;
+        for (unsigned i = 1; ; ++i) {
+            DWORD attrs = GetFileAttributesW((parent + name).c_str());
+            if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_DIRECTORY)) break;
+            name = base + L"~" + std::to_wstring(i);
+        }
+    }
     return name.empty() ? L"Archive" : name;
 }
 

@@ -56,15 +56,28 @@ internal static class Paths
     public static string Resolve(string folder, string path) =>
         Path.GetFullPath(Path.Combine(folder, path.Trim().Trim('"')));
 
+    public static string ExtractFolder(string archive, string directory = null)
+    {
+        string name = Path.GetFileName(Formats.Stem(archive));
+        if (Formats.Suffix(archive) == ".rar")
+            name = Regex.Replace(name, @"\.part[0-9]+$", "", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        name = name.TrimEnd('.', ' ');
+        if (name.Length == 0) name = "Archive";
+        directory ??= Path.GetDirectoryName(archive);
+        string target = Target(directory, name);
+        for (int i = 1; File.Exists(target); i++) target = Target(directory, $"{name}~{i}");
+        return target;
+    }
+
     public static string[] BatchFolders(string directory, string[] paths)
     {
         var used = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
         return paths.Select(path =>
         {
-            string stem = Path.GetFileName(Formats.Stem(path));
-            string name = stem;
-            for (int i = 2; !used.Add(name); i++) name = $"{stem} ({i})";
-            return Target(directory, name);
+            string target = ExtractFolder(path, directory), result = target;
+            for (int i = 2; !used.Add(result) || File.Exists(result); i++) result = $"{target} ({i})";
+            NoLink(result);
+            return result;
         }).ToArray();
     }
 

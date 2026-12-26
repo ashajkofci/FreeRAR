@@ -115,6 +115,10 @@ int wmain(int argc, wchar_t** argv) {
     CHECK(!check(init.Get(), {folder}, add, {L"Docs.v2.rar"}));
     CHECK(!check(init.Get(), {tar}, extract, {L"Photos\\"}));
     CHECK(!check(init.Get(), {rar}, extract, {L"Docs\\"}));
+    const auto collision = root / L"Read & write.txt.zip";
+    std::ofstream(collision).put('x');
+    CHECK(!check(init.Get(), {collision}, extract, {L"Read && write.txt~1\\"}));
+    fs::remove(collision);
     CHECK(!check(init.Get(), {tar,rar}, both, {root.filename().wstring()+L".rar",L"Photos\\"}));
     CHECK(!check(init.Get(), {file,rar}, add, {root.filename().wstring()+L".rar"}));
     if (!module) {

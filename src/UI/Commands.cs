@@ -349,8 +349,8 @@ internal sealed partial class MainForm
     {
         string[] paths = shellPaths ?? TargetArchives();
         bool batch = paths.Length > 1;
-        string target = batch ? directory : Path.Combine(OutputFolder(paths[0]), Path.GetFileName(Formats.Stem(paths[0])));
         bool shell = shellPaths != null;
+        string target = batch || (shell && quick) ? directory : Paths.ExtractFolder(paths[0], OutputFolder(paths[0]));
         background |= settings.BackgroundExtraction;
         var conflict = shell ? Conflict.Ask : Conflict.Skip;
         var update = FreeRAR.Update.All;

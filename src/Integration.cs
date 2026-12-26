@@ -257,18 +257,6 @@ internal sealed partial class MainForm
         return Directory.Exists(source) || stem.Length == 0 ? source : Path.Combine(parent, stem);
     }
 
-    internal static string ExtractFolder(string archive)
-    {
-        string stem = Formats.Stem(archive);
-        if (Formats.Suffix(archive) == ".rar")
-            stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\.part[0-9]+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
-        string parent = Path.GetDirectoryName(archive);
-        string name = Paths.Member(Path.GetFileName(stem));
-        string target = Paths.Target(parent, name);
-        for (int i = 1; File.Exists(target); i++) target = Paths.Target(parent, $"{name}~{i}");
-        return target;
-    }
-
     void QuickAdd(string[] inputs, string extension)
     {
         string output = SelectionStem(inputs) + extension;
@@ -327,15 +315,8 @@ internal sealed partial class MainForm
 
     internal static string[] ShellFolders(string[] inputs, string verb)
     {
-        string common = verb == "--folder" ? ExtractFolder(inputs[0]) : null;
-        var used = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        return inputs.Select(path =>
-        {
-            if (verb == "--here") return Path.GetDirectoryName(path);
-            if (common != null) return common;
-            string target = ExtractFolder(path), result = target;
-            for (int i = 2; !used.Add(result) || File.Exists(result); i++) result = $"{target} ({i})";
-            return result;
-        }).ToArray();
+        if (verb == "--here") return inputs.Select(Path.GetDirectoryName).ToArray();
+        if (verb == "--folder") return Enumerable.Repeat(Paths.ExtractFolder(inputs[0]), inputs.Length).ToArray();
+        return Paths.BatchFolders(null, inputs);
     }
 }

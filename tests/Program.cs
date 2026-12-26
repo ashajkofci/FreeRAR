@@ -506,6 +506,22 @@ internal static class Program
                 var targets = Paths.BatchFolders(Root, new[] { "Docs.7z", "docs.tar.gz", "Photos.rar" });
                 Assert(targets.Select(Path.GetFileName).SequenceEqual(new[] { "Docs", "docs (2)", "Photos" }));
             });
+            Check("batch extraction avoids files and matches Explorer folder names", () =>
+            {
+                string parent = Directory.CreateDirectory(Path.Combine(Root, "batch")).FullName;
+                string source = Path.Combine(parent, "readme.txt");
+                File.WriteAllText(source, "keep");
+                File.WriteAllText(source + "~1", "keep");
+                File.WriteAllText(source + "~2 (2)", "keep");
+                var inputs = new[] { source + ".zip", source + ".part01.rar" };
+                ArchiveWriter.Create(inputs[0], new[] { source }, new Job());
+                var folders = Paths.BatchFolders(parent, inputs);
+                Assert(folders.SequenceEqual(new[] { source + "~2", source + "~2 (3)" }));
+                Assert(MainForm.ShellFolders(inputs, "--separate").SequenceEqual(folders));
+                Assert(new ArchiveReader(inputs[0]).Extract(folders[0], new Job()) == 1);
+                Assert(File.ReadAllText(Path.Combine(folders[0], "readme.txt")) == "keep");
+                Assert(File.ReadAllText(source) == "keep" && File.ReadAllText(source + "~1") == "keep");
+            });
             Check("bind selected file types and restore previous owners safely", () =>
             {
                 string sandbox = @"Software\FreeRAR-Binding-Test-" + Guid.NewGuid().ToString("N");
@@ -552,7 +568,9 @@ internal static class Program
                 Assert(MainForm.ShellFolders(parts, "--folder").SequenceEqual(new[] { target, target }));
                 Assert(MainForm.ShellFolders(parts, "--separate").SequenceEqual(new[] { target, target + " (2)" }));
                 File.WriteAllText(target, "original");
-                Assert(MainForm.ExtractFolder(parts[0]) == target + "~1" && File.ReadAllText(target) == "original");
+                Assert(Paths.ExtractFolder(parts[0]) == target + "~1" && File.ReadAllText(target) == "original");
+                Assert(Paths.ExtractFolder(Path.Combine(folder, ".zip")) == Path.Combine(folder, "Archive"));
+                Assert(Paths.ExtractFolder(Path.Combine(folder, "Notes..zip")) == Path.Combine(folder, "Notes"));
             });
             Check("translated Explorer verbs preserve filename placeholders", () =>
             {
