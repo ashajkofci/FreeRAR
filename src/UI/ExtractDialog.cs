@@ -11,7 +11,8 @@ internal sealed class ExtractDialog : Dialog
     readonly TextBox destination;
     readonly RadioButton[] conflict, update;
     readonly CheckBox display, flatten;
-    public string Destination => Path.GetFullPath(destination.Text.Trim());
+    readonly string directory;
+    public string Destination => Paths.Resolve(directory, destination.Text);
     public Conflict Conflict => (Conflict)Array.FindIndex(conflict, r => r.Checked);
     public Update UpdateMode => (Update)Array.FindIndex(update, r => r.Checked);
     public bool ShowFolder => display.Checked;
@@ -19,6 +20,7 @@ internal sealed class ExtractDialog : Dialog
 
     public ExtractDialog(string initial, bool batch = false) : base("Extraction path and options", 570, 458)
     {
+        directory = batch ? initial : Path.GetDirectoryName(initial);
         var tabs = Put(this, new TabControl(), 12, 12, 546, 390);
         var page = new TabPage("General") { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
@@ -55,7 +57,7 @@ internal sealed class ExtractDialog : Dialog
             node.Tag = path;
             node.Nodes.Add("…");
         }
-        Node(tree.Nodes, batch ? initial : Path.GetDirectoryName(initial), "Archive folder");
+        Node(tree.Nodes, directory, "Archive folder");
         Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Desktop");
         Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents");
         Node(tree.Nodes, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), "Downloads");

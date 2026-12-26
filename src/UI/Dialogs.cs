@@ -138,7 +138,8 @@ internal sealed class AddDialog : Dialog
     readonly CheckBox verify, open;
     readonly RadioButton[] formats;
     string suffix;
-    public string Destination => Path.GetFullPath(Formats.Change(name.Text.Trim(), suffix));
+    readonly string directory;
+    public string Destination => Formats.Change(Paths.Resolve(directory, name.Text), suffix);
     public bool Merge => mode.SelectedIndex == 0;
     public bool Verify => verify.Checked;
     public bool OpenAfter => open.Checked;
@@ -149,6 +150,7 @@ internal sealed class AddDialog : Dialog
     public AddDialog(string initial, string[] sources, bool canGzip, bool editing = false)
         : base("Archive name and parameters", 550, 389)
     {
+        directory = Path.GetDirectoryName(Path.GetFullPath(initial));
         suffix = Formats.Suffix(initial);
         if (suffix == ".tgz") suffix = ".tar.gz";
         var tabs = Put(this, new TabControl(), 12, 12, 526, 322);

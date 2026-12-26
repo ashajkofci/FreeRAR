@@ -240,6 +240,13 @@ internal static class Program
                 new ArchiveReader(file).Extract(dest, Job);
                 Assert(Origin.Read(Path.Combine(dest, "My data", "sample.txt")).SequenceEqual(zone));
             });
+            Check("relative paths and batch name collisions", () =>
+            {
+                Assert(Paths.Resolve(Data, "sample.txt") == Sample);
+                Assert(Paths.Resolve(Data, Root) == Root);
+                var targets = Paths.BatchFolders(Root, new[] { "Docs.7z", "docs.tar.gz", "Photos.rar" });
+                Assert(targets.Select(Path.GetFileName).SequenceEqual(new[] { "Docs", "docs (2)", "Photos" }));
+            });
             Check("path validation", () =>
             {
                 foreach (string name in new[] { "../file", "/abs", "dir\\..\\escape", "LPT1.txt",

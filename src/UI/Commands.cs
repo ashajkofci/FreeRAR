@@ -220,6 +220,7 @@ internal sealed partial class MainForm
     void Add(string[] inputs = null, bool create = false)
     {
         bool editing = Inside && !create;
+        if (editing && !Formats.Supported(archive)) throw new IOException("Save a copy with a supported extension first.");
         if (editing && Formats.Suffix(archive) == ".gz")
             throw new IOException("GZ holds one file. Create a TAR.GZ archive to combine files.");
         if (inputs == null && !Inside) inputs = KeysSelected;
@@ -229,9 +230,10 @@ internal sealed partial class MainForm
             if (pick.ShowDialog(this) != DialogResult.OK) return;
             inputs = pick.FileNames;
         }
-        string parent = Path.GetDirectoryName(inputs[0]);
+        inputs = inputs.Select(Path.GetFullPath).ToArray();
+        string parent = Path.GetDirectoryName(inputs[0]) ?? throw new IOException("Select files or folders inside the drive.");
         string stem = inputs.Length == 1 ? (Directory.Exists(inputs[0]) ? inputs[0] :
-            Path.Combine(parent, Path.GetFileNameWithoutExtension(inputs[0]))) : Path.Combine(parent, new DirectoryInfo(parent).Name);
+            Path.Combine(parent, Path.GetFileNameWithoutExtension(inputs[0]))) : Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
         string initial = editing ? archive : stem + settings.Format;
         if (!editing && inputs.Any(f => Paths.Same(initial, f))) initial = stem + " (new)" + settings.Format;
         using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing);
@@ -288,9 +290,10 @@ internal sealed partial class MainForm
             return result == DialogResult.Cancel ? (bool?)null : result == DialogResult.Yes;
         })) ?? throw new OperationCanceledException();
         int count = 0;
-        foreach (string path in paths)
+        string[] folders = batch ? Paths.BatchFolders(target, paths) : new[] { target };
+        for (int i = 0; i < paths.Length; i++)
         {
-            string folder = batch ? Paths.Target(target, Path.GetFileName(Formats.Stem(path))) : target;
+            string path = paths[i], folder = folders[i];
             count += WithPassword(() => Dialog.Run(this, "Extracting files", job =>
                 new ArchiveReader(path, password).Extract(folder, job, selected, conflict, Ask, update, flatten, prefix)));
         }

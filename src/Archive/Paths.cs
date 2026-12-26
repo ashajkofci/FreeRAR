@@ -53,6 +53,21 @@ internal static class Paths
         return path;
     }
 
+    public static string Resolve(string folder, string path) =>
+        Path.GetFullPath(Path.Combine(folder, path.Trim().Trim('"')));
+
+    public static string[] BatchFolders(string directory, string[] paths)
+    {
+        var used = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return paths.Select(path =>
+        {
+            string stem = Path.GetFileName(Formats.Stem(path));
+            string name = stem;
+            for (int i = 2; !used.Add(name); i++) name = $"{stem} ({i})";
+            return Target(directory, name);
+        }).ToArray();
+    }
+
     public static string Unique(string path)
     {
         string stem = Path.Combine(Path.GetDirectoryName(path), Path.GetFileNameWithoutExtension(path));

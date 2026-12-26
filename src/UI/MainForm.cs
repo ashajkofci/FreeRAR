@@ -109,8 +109,13 @@ internal sealed partial class MainForm : Form
         Shown += (_, _) => Guard(() =>
         {
             if (!Directory.Exists(directory)) directory = Application.StartupPath;
+            if (args.Length == 1)
+            {
+                try { Go(args[0]); }
+                catch { LoadDisk(directory); throw; }
+                return;
+            }
             LoadDisk(directory);
-            if (args.Length == 1) Go(args[0]);
             if (args.Length > 1) Add(args);
         });
     }
