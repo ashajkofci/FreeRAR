@@ -55,7 +55,7 @@ internal static class ArchiveWriter
     }
 
     public static void Create(string destination, string[] sources, Job job, int level = 5,
-        bool replace = false, bool verify = true, bool useRarTool = false)
+        bool replace = false, bool verify = true, bool useRarTool = false, byte[] zone = null)
     {
         string path = Path.GetFullPath(destination);
         string suffix = Formats.Suffix(path);
@@ -113,6 +113,7 @@ internal static class ArchiveWriter
                     throw new InvalidDataException("Unexpected number of files in the new archive.");
             }
             job.Check();
+            Origin.Apply(temp, zone);
         });
     }
 

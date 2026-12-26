@@ -158,6 +158,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         List<string> recoveryLog = null)
     {
         int count = 0;
+        byte[] zone = Origin.Read(path);
         Visit(job, true, (entry, open) =>
         {
             if (!Selected(entry.Key, selection)) return;
@@ -195,6 +196,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                     using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
                         CopyChecked(entry, open, file, job);
                     job.Check();
+                    Origin.Apply(temp, zone);
                     if (entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
                 });
                 count++;

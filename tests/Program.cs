@@ -230,6 +230,16 @@ internal static class Program
                     new[] { "My data/sample.txt" }, Conflict.Replace, flatten: true));
                 Assert(File.ReadAllText(existing) == "keep this" && Directory.GetFiles(dest).Length == 1);
             });
+            Check("propagate download zone on NTFS", () =>
+            {
+                string file = Path.Combine(Root, "download.zip");
+                File.Copy(Path.Combine(Root, "archive.zip"), file);
+                var zone = System.Text.Encoding.ASCII.GetBytes("[ZoneTransfer]\r\nZoneId=3\r\n");
+                Origin.Apply(file, zone);
+                string dest = Path.Combine(Root, "marked");
+                new ArchiveReader(file).Extract(dest, Job);
+                Assert(Origin.Read(Path.Combine(dest, "My data", "sample.txt")).SequenceEqual(zone));
+            });
             Check("path validation", () =>
             {
                 foreach (string name in new[] { "../file", "/abs", "dir\\..\\escape", "LPT1.txt",

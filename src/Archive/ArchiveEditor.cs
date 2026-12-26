@@ -53,7 +53,8 @@ internal static class ArchiveEditor
                 throw new IOException("Archive changed during editing. Refresh and try again.");
             string[] roots = Directory.GetFileSystemEntries(stage);
             if (roots.Length == 0) throw new IOException("The result would be empty. The original archive is unchanged.");
-            ArchiveWriter.Create(copyTo ?? path, roots, job, level, replace: copyTo == null, useRarTool: useRarTool);
+            ArchiveWriter.Create(copyTo ?? path, roots, job, level, replace: copyTo == null, useRarTool: useRarTool,
+                zone: Origin.Read(path));
         }
         finally { Directory.Delete(stage, true); }
     }

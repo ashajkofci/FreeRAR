@@ -30,10 +30,7 @@ internal sealed partial class MainForm
         Command(file.DropDownItems, "Change &drive…", Keys.Control | Keys.D, () => { address.Focus(); address.DroppedDown = true; });
         Command(file.DropDownItems, "Set default &password…", Keys.Control | Keys.P, () => SetPassword());
         file.DropDownItems.Add(new ToolStripSeparator());
-        Command(file.DropDownItems, "Copy file names", Keys.Control | Keys.C, () =>
-        {
-            if (KeysSelected.Length > 0) Clipboard.SetText(string.Join(Environment.NewLine, KeysSelected));
-        });
+        Command(file.DropDownItems, "Copy files to clipboard", Keys.Control | Keys.C, CopySelection);
         Command(file.DropDownItems, "Paste files from clipboard", Keys.Control | Keys.V, () =>
         {
             if (Clipboard.ContainsFileDropList()) Add(Clipboard.GetFileDropList().Cast<string>().ToArray());
@@ -125,6 +122,31 @@ internal sealed partial class MainForm
             "About FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Information));
     }
 
+    void CopySelection()
+    {
+        var keys = KeysSelected;
+        if (keys.Length == 0) return;
+        string[] files = keys;
+        if (Inside)
+        {
+            string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-clipboard-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(stage);
+            FormClosed += (_, _) =>
+            {
+                try { Directory.Delete(stage, true); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            };
+            WithPassword(() => Dialog.Run(this, "Copying files", job =>
+                new ArchiveReader(archive, password).Extract(stage, job, keys, prefix: prefix)));
+            files = Directory.GetFileSystemEntries(stage);
+        }
+        var data = new DataObject();
+        data.SetData(DataFormats.FileDrop, files);
+        data.SetText(string.Join(Environment.NewLine, keys));
+        Clipboard.SetDataObject(data, true);
+        status.Text = Inside ? "Copied files  •  Paste before closing FreeRAR" : "Files copied";
+    }
+
     void SelectRows(bool all)
     {
         updating = true;
@@ -163,6 +185,16 @@ internal sealed partial class MainForm
         using var dialog = new OpenFileDialog { InitialDirectory = directory, Filter = Formats.Filter };
         if (dialog.ShowDialog(this) != DialogResult.OK) throw new OperationCanceledException();
         return dialog.FileName;
+    }
+
+    string[] TargetArchives()
+    {
+        if (!Inside && Selection.Length > 1)
+        {
+            var files = Selection.Where(item => !item.Folder && Formats.Supported(item.Key)).Select(item => item.Key).ToArray();
+            if (files.Length != 0) return files;
+        }
+        return new[] { TargetArchive() };
     }
 
     bool SetPassword()
@@ -231,14 +263,15 @@ internal sealed partial class MainForm
 
     void Extract(bool quick = false)
     {
-        string path = TargetArchive();
-        string target = Formats.Stem(path);
+        string[] paths = TargetArchives();
+        bool batch = paths.Length > 1;
+        string target = batch ? directory : Formats.Stem(paths[0]);
         var conflict = Conflict.Skip;
         var update = FreeRAR.Update.All;
         bool display = false, flatten = false;
         if (!quick)
         {
-            using var dialog = new ExtractDialog(target);
+            using var dialog = new ExtractDialog(target, batch);
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             target = dialog.Destination;
             conflict = dialog.Conflict;
@@ -254,20 +287,28 @@ internal sealed partial class MainForm
                 MessageBoxDefaultButton.Button2);
             return result == DialogResult.Cancel ? (bool?)null : result == DialogResult.Yes;
         })) ?? throw new OperationCanceledException();
-        int count = WithPassword(() => Dialog.Run(this, "Extracting files", job =>
-            new ArchiveReader(path, password).Extract(target, job, selected, conflict, Ask, update, flatten, prefix)));
-        if (!Inside) LoadDisk(directory, path);
+        int count = 0;
+        foreach (string path in paths)
+        {
+            string folder = batch ? Paths.Target(target, Path.GetFileName(Formats.Stem(path))) : target;
+            count += WithPassword(() => Dialog.Run(this, "Extracting files", job =>
+                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, Ask, update, flatten, prefix)));
+        }
+        if (!Inside) LoadDisk(directory, paths[0]);
         status.Text = $"Extracted {count:N0} files to {target}";
         if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
     void Test()
     {
-        string path = TargetArchive();
+        var paths = TargetArchives();
         string[] selected = Inside ? KeysSelected : null;
-        int count = WithPassword(() => Dialog.Run(this, "Testing archive", job =>
-            new ArchiveReader(path, password).Test(job, selected)));
-        MessageBox.Show(this, $"No errors found in {count:N0} entries.\r\n{path}", "Archive test",
+        int count = 0;
+        foreach (string path in paths)
+            count += WithPassword(() => Dialog.Run(this, "Testing archive", job =>
+                new ArchiveReader(path, password).Test(job, selected)));
+        string label = paths.Length == 1 ? paths[0] : $"{paths.Length} archives";
+        MessageBox.Show(this, $"No errors found in {count:N0} entries.\r\n{label}", "Archive test",
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 

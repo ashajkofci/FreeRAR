@@ -20,8 +20,8 @@ internal sealed partial class MainForm
             Paths.Publish(path, true, temp =>
             {
                 using var input = new SourceFile(archive, job);
-                using var output = new FileStream(temp, FileMode.CreateNew);
-                input.CopyTo(output);
+                using (var output = new FileStream(temp, FileMode.CreateNew)) input.CopyTo(output);
+                Origin.Apply(temp, Origin.Read(archive));
             });
             return true;
         });

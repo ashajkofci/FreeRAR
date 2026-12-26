@@ -17,12 +17,12 @@ internal sealed class ExtractDialog : Dialog
     public bool ShowFolder => display.Checked;
     public bool Flatten => flatten.Checked;
 
-    public ExtractDialog(string initial) : base("Extraction path and options", 570, 458)
+    public ExtractDialog(string initial, bool batch = false) : base("Extraction path and options", 570, 458)
     {
         var tabs = Put(this, new TabControl(), 12, 12, 546, 390);
         var page = new TabPage("General") { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
-        Caption(page, "Destination path (will be created if needed)", 14, 13, 505);
+        Caption(page, batch ? "Destination path (each archive gets its own subfolder)" : "Destination path (will be created if needed)", 14, 13, 505);
         destination = Put(page, new TextBox { Text = initial }, 15, 35, 410);
         ButtonAt(page, "Browse…", 434, 33, () =>
         {
@@ -55,7 +55,7 @@ internal sealed class ExtractDialog : Dialog
             node.Tag = path;
             node.Nodes.Add("…");
         }
-        Node(tree.Nodes, Path.GetDirectoryName(initial), "Archive folder");
+        Node(tree.Nodes, batch ? initial : Path.GetDirectoryName(initial), "Archive folder");
         Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Desktop");
         Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents");
         Node(tree.Nodes, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), "Downloads");
