@@ -5,6 +5,9 @@ use std::error::Error;
 use std::io::{self, Read, Write};
 use std::path::Path;
 
+mod deflate;
+mod seven;
+
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn create(request: &Value, output: &Path, password: Option<&[u8]>) -> Result<()> {
@@ -37,7 +40,8 @@ fn create(request: &Value, output: &Path, password: Option<&[u8]>) -> Result<()>
             .ok_or("Invalid file name")?;
         builder.add_path(path, name.as_bytes())?;
     }
-    let resources = WriterResources::default().with_memory_limit(256 * 1024 * 1024);
+    let budget = rars::default_writer_memory_limit().min(768 * 1024 * 1024);
+    let resources = WriterResources::default().with_memory_limit(budget);
     if volume.is_some() {
         let parts = builder.write_volumes_to_path(output, false, &resources, None)?;
         println!("{}", serde_json::to_string(&parts)?);
@@ -68,7 +72,7 @@ impl Write for Payload {
 
 fn read(request: &Value, op: &str, path: &Path, password: Option<&[u8]>) -> Result<()> {
     let options = ArchiveReadOptions::with_optional_password(password)
-        .with_threads(2)
+        .with_threads(rayon::current_num_threads().min(2))
         .with_max_header_count(1_000_000)
         .with_max_header_bytes(256 << 20)
         .with_max_rar50_dictionary_bytes(1024 << 20);
@@ -182,7 +186,13 @@ fn run() -> Result<()> {
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::as_bytes);
-    if op == "create" {
+    if op == "stream7z" {
+        seven::stream(path)
+    } else if op == "deflate" {
+        deflate::create(&request, path, rayon::current_num_threads().min(8))
+    } else if op == "create7z" {
+        seven::create(&request, path, rayon::current_num_threads().min(8))
+    } else if op == "create" {
         create(&request, path, password)
     } else {
         read(&request, op, path, password)

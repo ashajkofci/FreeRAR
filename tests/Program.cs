@@ -75,6 +75,7 @@ internal static class Program
     [STAThread]
     static int Main(string[] args)
     {
+        if (args.Length != 0 && args[0] == "--perf") return Throughput.Run(args);
         if (args.Length == 1 && args[0] == "--installed-bindings") return InstalledBindings();
         bool external = args.Contains("--interop");
         Directory.CreateDirectory(Path.Combine(Data, "empty"));
@@ -86,9 +87,29 @@ internal static class Program
                 Check("mixed archive concurrency", () => ExtractionTests.Stress(Path.Combine(Root, "stress")));
                 return failed == 0 ? 0 : 1;
             }
+            Check("native worker limits", () =>
+            {
+                Assert(RarEngine.WorkerCount(24, 32UL << 30, null) == 8);
+                Assert(RarEngine.WorkerCount(32, 8UL << 30, null, true) == 24);
+                Assert(RarEngine.WorkerCount(24, 3UL << 30, null, true) == 3);
+                Assert(RarEngine.WorkerCount(8, 512UL << 20, null) == 1);
+                Assert(RarEngine.WorkerCount(4, 8UL << 30, "2") == 2);
+                Assert(RarEngine.WorkerCount(1, 8UL << 30, "8") == 1);
+            });
+            foreach (var suffix in new[] { ".7z", ".zip" })
+                Check("parallel blocks, metadata and cancellation " + suffix, () =>
+                {
+                    string folder = Path.Combine(Root, "parallel" + suffix);
+                    ExtractionTests.ParallelArchive(folder, suffix);
+                    if (external) External(@"C:\Program Files\7-Zip\7z.exe", $"t -y \"{Path.Combine(folder, "packed" + suffix)}\"");
+                });
             Check("mixed ZIP password retry in all four conflict modes", () => ExtractionTests.PasswordRetry(Path.Combine(Root, "mixed")));
             foreach (var mode in new[] { Conflict.Skip, Conflict.Rename, Conflict.Ask })
+            {
                 Check("eight concurrent writers " + mode, () => ExtractionTests.Collision(Path.Combine(Root, mode.ToString()), mode));
+                Check("eight small-file writers " + mode,
+                    () => ExtractionTests.Collision(Path.Combine(Root, "small" + mode), mode, 8192));
+            }
             Check("late confirmation rechecks the competing file", () =>
             {
                 string file = Path.Combine(Root, "late.bin");

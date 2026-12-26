@@ -47,10 +47,10 @@ internal static class ExtractionTests
         Require(Task.WaitAll(tasks, TimeSpan.FromMinutes(2)), "Concurrent extraction timeout.");
     }
 
-    public static void Collision(string root, Conflict mode)
+    public static void Collision(string root, Conflict mode, int size = 2 << 20)
     {
         const int workers = 8;
-        var source = Fixture(root, 2 << 20);
+        var source = Fixture(root, size);
         string archive = Path.Combine(root, "same.zip");
         ArchiveWriter.Create(archive, new[] { source }, new Job());
         string dest = Directory.CreateDirectory(Path.Combine(root, "out")).FullName;
@@ -72,6 +72,61 @@ internal static class ExtractionTests
         Require(questions == (mode == Conflict.Ask ? workers - 1 : 0), "Unexpected number of overwrite questions.");
         var hash = Digest(source);
         Require(files.All(p => Digest(p).SequenceEqual(hash)), "Partial output after collision.");
+    }
+
+    public static void ParallelArchive(string root, string suffix)
+    {
+        string source = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
+        var random = new Random(559);
+        for (int i = 0; i < 270; ++i)
+        {
+            string folder = Directory.CreateDirectory(Path.Combine(source, $"part-{i / 90}")).FullName;
+            int size = i switch { 0 => 0, 43 => 65536, 64 => 262145, 105 => 65537, _ => 2000 + i };
+            var bytes = new byte[size];
+            random.NextBytes(bytes);
+            File.WriteAllBytes(Path.Combine(folder, $"élément 例{i}.bin"), bytes);
+        }
+        Directory.CreateDirectory(Path.Combine(source, "empty"));
+        string big = Path.Combine(source, "payload.bin");
+        var noise = new byte[(9 << 20) + 17];
+        random.NextBytes(noise);
+        File.WriteAllBytes(big, noise); // incompressible data crosses the native decoder threshold
+        if (suffix == ".zip")
+        {
+            Array.Clear(noise, 1 << 20, noise.Length - (1 << 20));
+            File.WriteAllBytes(Path.Combine(source, "compressible.bin"), noise);
+        }
+        var time = new DateTime(2023, 6, 6, 12, 30, 0, DateTimeKind.Utc);
+        File.SetLastWriteTimeUtc(big, time);
+        string path = Path.Combine(root, "packed" + suffix);
+        ArchiveWriter.Create(path, new[] { source }, new Job());
+        string dest = Path.Combine(root, "out");
+        var reader = new ArchiveReader(path);
+        Require(reader.Extract(dest, new Job()) == (suffix == ".zip" ? 272 : 271), "Missing files.");
+        if (suffix == ".zip")
+        {
+            var entries = reader.List(new Job());
+            Require(entries.Single(e => e.Name == "payload.bin").Packed <= noise.Length + 8192, "Expanded incompressible file.");
+            Require(entries.Single(e => e.Name == "compressible.bin").Packed < noise.Length / 2, "Missed DEFLATE path.");
+        }
+        Require(Directory.Exists(Path.Combine(dest, "data", "empty")), "Lost empty directory.");
+        foreach (string file in Directory.GetFiles(source, "*", SearchOption.AllDirectories))
+        {
+            string output = Path.Combine(dest, file.Substring(root.Length + 1));
+            Require(Digest(file).SequenceEqual(Digest(output)), "Wrong bytes for " + file);
+        }
+        Require(File.GetLastWriteTimeUtc(Path.Combine(dest, "data", "payload.bin")) == time, "Lost modification time.");
+        string single = "data/part-2/élément 例264.bin";
+        Require(reader.Extract(Path.Combine(root, "one"), new Job(), new[] { single }) == 1,
+            "Could not extract one member from a later block.");
+        using var cancel = new CancellationTokenSource();
+        var stop = new Job(cancel.Token, name => { if (name.EndsWith("例56.bin")) cancel.Cancel(); });
+        string interrupted = Path.Combine(root, "stopped");
+        try { reader.Extract(interrupted, stop); throw new InvalidOperationException("Cancellation ignored."); }
+        catch (OperationCanceledException) { }
+        foreach (var file in Directory.GetFiles(interrupted, "*", SearchOption.AllDirectories))
+            Require(Digest(file).SequenceEqual(Digest(Path.Combine(root, file.Substring(interrupted.Length + 1)))),
+                "Partial or staged file survived cancellation.");
     }
 
     public static void PasswordRetry(string root)

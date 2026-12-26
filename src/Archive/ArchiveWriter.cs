@@ -82,6 +82,12 @@ internal static class ArchiveWriter
         {
             if (suffix == ".rar")
                 RarEngine.Create(temp, roots, rarLevel, rar, job);
+            // Keep the streaming writer for tiny jobs and manifests which
+            // could exceed the worker's 16 MiB request limit after escaping.
+            else if (suffix == ".7z" && level > 0 && Environment.ProcessorCount > 1 &&
+                (items.Count >= 16 || items.Any(i => !i.folder && new FileInfo(i.path).Length >= 4 << 20)) &&
+                items.Sum(i => (long)i.path.Length + i.key.Length + 4) < 2_700_000)
+                RarEngine.CreateSevenZip(temp, items, level, job);
             else
             {
                 using var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite);
@@ -93,9 +99,13 @@ internal static class ArchiveWriter
                     if (rar.Comment != null) zip.SetComment(rar.Comment);
                 }
                 using var writer = zip == null ? Writer(stream, suffix, level) : null;
-                foreach (var item in items)
+                var batch = zip != null && level > 0 && rar.Password == null && items.Count >= 16 &&
+                    Environment.ProcessorCount > 1 ? new ZipBatch(level, job) : null;
+                for (int i = 0; i < items.Count; i++)
                 {
+                    var item = items[i];
                     job.Item(item.key);
+                    if (batch != null && batch.TryWrite(zip, items, i)) continue;
                     var modified = File.GetLastWriteTime(item.path);
                     using var source = item.folder ? null : new SourceFile(item.path, job);
                     if (zip != null)
@@ -103,6 +113,7 @@ internal static class ArchiveWriter
                         var entry = new ZipEntry(item.key + (item.folder ? "/" : "")) {
                             IsUnicodeText = true, Size = source?.Length ?? 0, DateTime = modified
                         };
+                        if (rar.Password == null && ZipBatch.TryLarge(zip, entry, source, temp, level, job)) continue;
                         if (rar.Password != null && !item.folder) entry.AESKeySize = 256;
                         zip.PutNextEntry(entry);
                         source?.CopyTo(zip);

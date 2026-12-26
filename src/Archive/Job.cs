@@ -22,6 +22,7 @@ internal sealed class Job(CancellationToken token = default, Action<string> repo
         }
     }
     public bool Cancelled => token.IsCancellationRequested;
+    public Job Fork() => new(token, resume: resume); // independent copy buffer, shared cancellation and pause
     public CancellationTokenRegistration OnCancel(Action action) => token.Register(action);
     public void Check()
     {
