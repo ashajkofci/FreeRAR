@@ -11,3 +11,16 @@ Edit the UTF-8 tab-separated catalogs in `languages`. The first column is the En
 ## Verification
 
 Run the Windows build and tests described in [README.md](README.md). Include tests for changed archive behavior and verify that installer changes preserve existing Windows choices. Use generated, non-sensitive archive fixtures. Never attach user files or passwords to public test reports.
+
+## Publishing a Windows release
+
+Update `Version` in `Directory.Build.props` and the version shown in About and the documentation. After the reviewed commit reaches `master`, create and push an annotated tag named `vX.Y.Z` matching the project version. The following PowerShell commands use the version in the current checkout.
+
+```powershell
+$version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+git tag -a "v$version" -m "FreeRAR $version" && git push origin "refs/tags/v$version"
+```
+
+The [Windows installers workflow](https://github.com/ashajkofci/FreeRAR/actions/workflows/windows.yml) publishes the installer, portable ZIP and SHA-256 checksums after the build and installation tests pass. Branch pushes and pull requests only build and test.
+
+To publish an older tag or retry a failed release, choose **Run workflow** on `master` and enter the existing tag in **release_tag**. Leave it blank for a build only. Published releases are left unchanged. If a draft exists, inspect its assets before publishing or retrying.

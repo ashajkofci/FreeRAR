@@ -1,22 +1,44 @@
 name: Windows installers
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: 'Optional existing vX.Y.Z tag to build and publish. Leave blank for a build only.'
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency:
-  group: windows-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: windows-${{ github.workflow }}-${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || github.ref }}
+  cancel-in-progress: ${{ github.ref_type == 'branch' && !inputs.release_tag }}
+env:
+  RELEASE_TAG: ${{ inputs.release_tag || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.ref_name) || '' }}
 
 jobs:
   windows:
     runs-on: windows-latest
     timeout-minutes: 40
+    outputs:
+      commit: ${{ steps.source.outputs.commit }}
     defaults:
       run:
         shell: pwsh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.release_tag && format('refs/tags/{0}', inputs.release_tag) || '' }}
           persist-credentials: false
+      - name: Match release tag to the checked-out version
+        if: env.RELEASE_TAG != ''
+        id: source
+        run: |
+          $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup.Version
+          if ($env:RELEASE_TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$' -or $env:RELEASE_TAG -cne "v$version") {
+            throw "Expected v$version, got $env:RELEASE_TAG"
+          }
+          "commit=$(git rev-parse HEAD)" >> $env:GITHUB_OUTPUT
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           dotnet-version: 9.0.x
@@ -64,3 +86,43 @@ jobs:
           "## FreeRAR for Windows x64" >> $env:GITHUB_STEP_SUMMARY
           "[Installer](${{ steps.setup.outputs.artifact-url }}) · [Portable ZIP](${{ steps.portable.outputs.artifact-url }})" >> $env:GITHUB_STEP_SUMMARY
           Get-Content artifacts/SHA256SUMS.txt | ForEach-Object { "    $_" >> $env:GITHUB_STEP_SUMMARY }
+
+  release:
+    needs: windows
+    if: >-
+      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
+      (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: packages
+          merge-multiple: true
+          skip-decompress: true
+          digest-mismatch: error
+      - name: Verify and publish the Windows release
+        working-directory: packages
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BUILT_COMMIT: ${{ needs.windows.outputs.commit }}
+        run: |
+          set -euo pipefail
+          tag_commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/refs/tags/$RELEASE_TAG" --jq .sha)
+          [[ -n "$BUILT_COMMIT" && "$tag_commit" == "$BUILT_COMMIT" ]] || { echo "Release tag changed during the build"; exit 1; }
+          setup="FreeRAR-${RELEASE_TAG#v}-setup.exe"
+          portable="FreeRAR-${RELEASE_TAG#v}-windows.zip"
+          sha256sum --binary "$setup" "$portable" | sed 's/ \*/  /' | sort | diff - <(tr -d '\r' < SHA256SUMS.txt | sort)
+          if draft=$(gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            [[ "$draft" == false ]] || { echo "A draft already exists. Review it before retrying."; exit 1; }
+            echo "Release $RELEASE_TAG is already published. Leaving it unchanged."
+            exit 0
+          fi
+          gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "FreeRAR $RELEASE_TAG" --generate-notes \
+            --notes "Windows x64 · .NET Framework 4.8 or later. Download the installer or extract the portable ZIP. The binaries are unsigned." \
+            "$setup" "$portable" SHA256SUMS.txt
