@@ -1,3 +1,36 @@
+# FreeRAR 0.3.3 review log
+
+## Cycle 1 · Background extraction and collisions
+
+Compared the installed WinRAR 7.13 help with its documented [progress window](https://acritum.com/software/manuals/winrar/html/helpexecarccmd.htm) and [advanced extraction options](https://documentation.help/WinRAR/HELPExtractAdvOptions.htm). FreeRAR 0.3.2 had a worker and a modal cancel dialog. The new extraction window can move a batch to the notification area, restore it, pause, continue or cancel. A real WinForms message loop exercised foreground and background transitions, a worker question, failure cleanup, a nested modal archive and cancellation from an Explorer job. The test invokes the restore handler programmatically. It does not click a physical Windows tray icon.
+
+Eight simultaneous writers reproduced late destination conflicts in Skip, Rename and Ask. The revised move keeps the verified staging file until the conflict is resolved. In Rename mode the eight workers produce complete copies without replacing the pre-existing file. Skip produces one file. Ask produces one file and seven questions when replacement is declined.
+
+## Cycle 2 · Overwrite and cancellation safety
+
+A second review found that a change during a question about an already existing file could escape the late-conflict check. The regression first failed and now passes. Both paths compare the destination's size and last-write timestamp with their pre-prompt values before replacing. This check does not lock the file. An edit preserving both values could go undetected.
+
+Paused ZIP and RAR extraction with a staged file open, then cancelled. The existing file survived and the staging file was removed. Pause takes effect at a processing checkpoint. Cancellation does not remove files already completed in a batch.
+
+## Cycle 3 · Release and concurrent extraction
+
+Reviewed the final file publication paths, worker lifetime, owner restoration and shell arguments. Built with warnings treated as errors. All 59 local checks passed with `-Interop`, plus the native Explorer menu checks. Compared the 19 files from setup, portable ZIP and an isolated installation, then verified removal. The non-elevated all-users test returned Windows error 740 without writing files.
+
+Ran WinRAR 7.13 with `x -ibck` and FreeRAR with `--folder --background` on the same RAR and ZIP archives. Checked in-place, foreground and separate-folder FreeRAR commands and eight simultaneous FreeRAR RAR/ZIP processes. A second comparison ran eight concurrent background processes per application against RAR and solid 7Z archives with nested directories and Unicode names. All 256 SHA-256 checks passed for each application. These were correctness checks.
+
+### Reproducible worker test
+
+On Windows 10 Pro x64, Intel Core i9-12900K, 24 logical processors, run `.\tests\bin\Release\net48\FreeRAR.Tests.exe --stress` after building. Each run extracts 24 independent jobs into separate directories. Four jobs use each of RAR, ZIP, 7Z, TAR, TAR.GZ and GZ. Each output is 8 MiB from the same seeded mix of random and repeated blocks. Three runs per worker count produced 288 files totaling 2.25 GiB. All SHA-256 checks passed.
+
+| Workers | Three runs (seconds) | Median (seconds) | MiB/s |
+| ---: | --- | ---: | ---: |
+| 1 | 0.778, 0.756, 0.742 | 0.756 | 253.9 |
+| 2 | 0.385, 0.389, 0.379 | 0.385 | 498.6 |
+| 4 | 0.212, 0.206, 0.213 | 0.212 | 906.2 |
+| 8 | 0.151, 0.146, 0.150 | 0.150 | 1277.3 |
+
+Timing includes starting worker threads, decoding and writing 192 MiB per run. It excludes archive creation, hashing and cleanup. Input files may be cached. The results measure independent archive jobs on this PC. A single selection still runs in order, and a single archive can scale differently.
+
 # FreeRAR 0.3.2 review log
 
 ## Cycle 1 · File associations
