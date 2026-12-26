@@ -40,12 +40,12 @@ internal sealed class ExtractDialog : Dialog
         Caption(advanced, L.T("Archive password (blank uses the session password)"), 17, 245, 490);
         password = Put(advanced, new TextBox { UseSystemPasswordChar = true }, 17, 268, 498);
         Caption(page, batch ? L.T("Destination path (each archive gets its own subfolder)") : L.T("Destination path (will be created if needed)"), 14, 13, 505);
-        destination = Put(page, new TextBox { Text = initial }, 15, 35, 410);
-        ButtonAt(page, L.T("Browse…"), 434, 33, () =>
+        destination = Put(page, new TextBox { Text = initial }, 15, 35, 381);
+        ButtonAt(page, L.T("Browse…"), 405, 33, () =>
         {
             using var dialog = new FolderBrowserDialog { SelectedPath = destination.Text };
             if (dialog.ShowDialog(this) == DialogResult.OK) destination.Text = dialog.SelectedPath;
-        });
+        }, 117);
 
         RadioButton[] Group(string title, int y, params string[] choices)
         {

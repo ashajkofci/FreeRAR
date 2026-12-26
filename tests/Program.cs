@@ -127,6 +127,14 @@ internal static class Program
                         using var extract = new ExtractDialog(Data);
                         Assert(add.Level == 5 && add.Destination.EndsWith(".rar") && extract.Conflict == Conflict.Ask);
                         Assert(add.RightToLeftLayout == (lang.Code == "ar"));
+                        var buttons = add.Controls.OfType<System.Windows.Forms.TabControl>().Single().TabPages
+                            .Cast<System.Windows.Forms.TabPage>().SelectMany(tab => tab.Controls.OfType<System.Windows.Forms.Button>());
+                        foreach (string title in new[] { L.T("Save as…"), L.T("Browse…") })
+                        {
+                            var button = buttons.Single(b => b.Text == title);
+                            int needed = System.Windows.Forms.TextRenderer.MeasureText(title, button.Font).Width;
+                            Assert(button.Width >= needed, lang.Code + " clipped button " + title);
+                        }
                     }
                     L.Use("fr");
                     Assert(L.T("Settings…") == "Paramètres…" && L.T("Extract To") == "Extraire vers");
@@ -148,6 +156,29 @@ internal static class Program
                 }
                 page.Localize("auto");
                 Assert(page.Choices().Contains("Locale=auto\r\n"));
+                foreach (var type in panel.Controls.OfType<System.Windows.Forms.CheckBox>().Where(t => t.Text.StartsWith(".")))
+                    type.Checked = false;
+                Assert(page.Choices().Contains("Types=\r\n") && page.Choices().Contains("Defaults=0\r\n"));
+            });
+            Check("embedded translation catalog integrity", () =>
+            {
+                var assembly = typeof(MainForm).Assembly;
+                var keys = new System.Collections.Generic.HashSet<string>(StringComparer.Ordinal);
+                foreach (string resource in assembly.GetManifestResourceNames().Where(n => n.EndsWith(".tsv")))
+                {
+                    using var reader = new StreamReader(assembly.GetManifestResourceStream(resource));
+                    var locales = reader.ReadLine().Split('\t');
+                    Assert(locales.Length == L.Languages.Length && locales[0] == "en");
+                    Assert(L.Languages.All(lang => locales.Contains(lang.Code)));
+                    while (reader.ReadLine() is string line)
+                    {
+                        var row = line.Split('\t');
+                        Assert(row.Length == locales.Length && keys.Add(row[0]), row[0]);
+                        Assert(row.All(s => !string.IsNullOrWhiteSpace(s) && !s.Contains("&apos;") &&
+                            !s.Contains("@info") && !s.Contains("�")), row[0]);
+                    }
+                }
+                Assert(keys.Count >= 380);
             });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));

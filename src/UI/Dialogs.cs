@@ -186,13 +186,13 @@ internal sealed class AddDialog : Dialog
         var solid = Put(rar, new CheckBox { Text = L.T("Create solid archive") }, 14, 22, 190);
         var quick = Put(rar, new CheckBox { Text = L.T("Quick open record") }, 14, 53, 190);
         var hash = Put(rar, new CheckBox { Text = L.T("BLAKE2sp checksums") }, 14, 84, 190);
-        Caption(rar, L.T("Recovery (%)"), 216, 26, 118);
+        Caption(rar, L.T("Recovery (%)"), 207, 26, 143);
         var recovery = Put(rar, new NumericUpDown { Maximum = 100 }, 353, 22, 110);
-        Caption(rar, L.T("Split volumes (MiB)"), 216, 58, 135);
+        Caption(rar, L.T("Split volumes (MiB)"), 207, 58, 143);
         var volumes = Put(rar, new NumericUpDown { Maximum = 1048576, Enabled = !editing }, 353, 54, 110);
-        Caption(rar, L.T("Dictionary"), 216, 90, 116);
+        Caption(rar, L.T("Dictionary"), 207, 90, 143);
         var dictionary = Choices(rar, new[] { L.T("Automatic"), "1 MiB", "4 MiB", "16 MiB", "32 MiB" }, 0, 353, 86, 110);
-        Caption(rar, L.T("Use zero to disable recovery or splitting."), 14, 116, 409);
+        Caption(rar, L.T("Use zero to disable recovery or splitting."), 14, 116, 460);
 
         Caption(comments, L.T("Archive comment"), 15, 14, 420);
         var note = Put(comments, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
@@ -214,28 +214,28 @@ internal sealed class AddDialog : Dialog
             using var pick = new OpenFileDialog { Multiselect = true };
             if (pick.ShowDialog(this) == DialogResult.OK)
                 foreach (string f in pick.FileNames) if (!sourceList.Items.Contains(f)) sourceList.Items.Add(f);
-        });
-        ButtonAt(files, L.T("Add folder…"), 112, 243, () =>
+        }, 136);
+        ButtonAt(files, L.T("Add folder…"), 160, 243, () =>
         {
             using var pick = new FolderBrowserDialog();
             if (pick.ShowDialog(this) == DialogResult.OK && !sourceList.Items.Contains(pick.SelectedPath))
                 sourceList.Items.Add(pick.SelectedPath);
-        });
+        }, 136);
         ButtonAt(files, L.T("Remove"), 413, 243, () =>
         {
             if (sourceList.SelectedIndex >= 0) sourceList.Items.RemoveAt(sourceList.SelectedIndex);
         });
 
         Caption(page, L.T("Archive name"), 15, 14, 470);
-        name = Put(page, new TextBox { Text = initial, ReadOnly = editing }, 16, 36, 388);
-        ButtonAt(page, L.T("Browse…"), 412, 33, () =>
+        name = Put(page, new TextBox { Text = initial, ReadOnly = editing }, 16, 36, 359);
+        ButtonAt(page, L.T("Browse…"), 383, 33, () =>
         {
             using var dialog = new SaveFileDialog { FileName = name.Text, Filter = Formats.Filter, OverwritePrompt = false };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             name.Text = dialog.FileName;
             int index = Array.IndexOf(Formats.Extensions, Formats.Suffix(name.Text));
             if (index >= 0 && formats[index].Enabled) formats[index].Checked = true;
-        }).Enabled = !editing;
+        }, 117).Enabled = !editing;
 
         var group = Put(page, new GroupBox { Text = L.T("Archive format") }, 16, 78, 484, 62);
         formats = Formats.Extensions.Select((ext, i) => Put(group, new RadioButton {
@@ -302,8 +302,8 @@ internal sealed class AddDialog : Dialog
             settings.Profiles.Add(profile);
             profiles.SelectedIndex = profiles.Items.Add(profile);
             settings.Save();
-        });
-        ButtonAt(profileTab, L.T("Apply"), 114, 245, () =>
+        }, 145);
+        ButtonAt(profileTab, L.T("Apply"), 171, 245, () =>
         {
             if (profiles.SelectedItem is not CompressionProfile p) return;
             var button = formats[Array.IndexOf(Formats.Extensions, p.Format)];
