@@ -11,6 +11,7 @@ internal sealed class Job(CancellationToken token = default, Action<string> repo
     readonly byte[] buffer = new byte[81920];
     long bytes, itemStart, itemSize = -1;
 
+    public ExtractionMeter Meter { get; set; }
     public long Bytes => Interlocked.Read(ref bytes);
     public int Percent
     {
@@ -59,6 +60,8 @@ internal sealed class SourceFile(string path, Job job) : FileStream(path, FileMo
     public override int Read(byte[] buffer, int offset, int count)
     {
         job.Check();
-        return base.Read(buffer, offset, count);
+        int read = base.Read(buffer, offset, count);
+        job.Meter?.Input(read);
+        return read;
     }
 }

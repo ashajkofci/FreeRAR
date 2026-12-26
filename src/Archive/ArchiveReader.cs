@@ -113,6 +113,9 @@ internal sealed class ArchiveReader(string path, string password = null)
         if (suffix == ".zip" && readData && password != null && !salvage)
         {
             using var zip = new ICSharpCode.SharpZipLib.Zip.ZipFile(input) { Password = password };
+            if (job.Meter?.NeedsCatalog == true)
+                job.Meter.Catalog(zip.Cast<ICSharpCode.SharpZipLib.Zip.ZipEntry>().Select(e =>
+                    new Member { Key = Paths.Member(e.Name), Size = e.Size, Folder = e.IsDirectory }), job);
             foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry entry in zip)
             {
                 job.Check();
@@ -130,6 +133,7 @@ internal sealed class ArchiveReader(string path, string password = null)
             // Read through the end of the gzip member, including data past TAR's end markers.
             using var wrapper = GZipArchive.OpenArchive(input, options);
             var member = wrapper.Entries.Single();
+            job.Meter?.Gzip(member.Size, true);
             using var data = member.OpenEntryStream();
             using var tar = new CheckedTarStream(data, job);
             using var reader = ReaderFactory.OpenReader(tar, options);
@@ -145,6 +149,9 @@ internal sealed class ArchiveReader(string path, string password = null)
         }
         using IArchive archive = suffix == ".gz" ? GZipArchive.OpenArchive(input, options)
             : ArchiveFactory.OpenArchive(input, options);
+        if (job.Meter?.NeedsCatalog == true)
+            job.Meter.Catalog(archive.Entries.Where(e => !e.IsDirectory).Select(e =>
+                new Member { Key = Paths.Member(e.Key ?? ""), Size = e.Size }), job);
         // Streaming every member is worthwhile only for a full pass. Keep
         // random access for selective extraction, previews and filters.
         if (allMembers && !salvage && archive.Type == ArchiveType.SevenZip && password == null &&
@@ -308,6 +315,19 @@ internal sealed class ArchiveReader(string path, string password = null)
         public void Dispose() => Join();
     }
 
+    internal static Func<Member, bool> ExtractionFilter(string[] selection, string prefix, string include, string exclude)
+    {
+        string[] Patterns(string value) => value.Split(';').Select(m => m.Trim()).Where(m => m.Length > 0).ToArray();
+        var includes = Patterns(include);
+        var excludes = Patterns(exclude);
+        bool filtered = excludes.Length > 0 || (includes.Length > 0 && !includes.Contains("*"));
+        if (!filtered && prefix.Length == 0 && (selection == null || selection.Length == 0)) return null;
+        return entry => Selected(entry.Key, selection) &&
+            (prefix.Length == 0 || Paths.Within(entry.Key, prefix) && !Paths.Same(entry.Key, prefix)) &&
+            (!filtered || !entry.Folder && (includes.Length == 0 || includes.Any(m => MainForm.Matches(entry.Name, m))) &&
+                !excludes.Any(m => MainForm.Matches(entry.Name, m)));
+    }
+
     public int Extract(string destination, Job job, string[] selection = null,
         Conflict conflict = Conflict.Skip, Func<string, bool> ask = null,
         Update update = Update.All, bool flatten = false, string prefix = "",
@@ -315,25 +335,16 @@ internal sealed class ArchiveReader(string path, string password = null)
         Func<string> requestPassword = null)
     {
         int count = 0;
-        string[] Patterns(string value) => value.Split(';').Select(m => m.Trim()).Where(m => m.Length > 0).ToArray();
-        var includes = Patterns(include);
-        var excludes = Patterns(exclude);
-        bool filtered = excludes.Length > 0 || (includes.Length > 0 && !includes.Contains("*"));
+        var filter = ExtractionFilter(selection, prefix, include, exclude);
         byte[] zone = Origin.Read(path);
         using var pending = new FileWrites(job);
         bool canBatch = !flatten && recoveryLog == null && Environment.ProcessorCount > 1;
 
         void ExtractMember(Member entry, Func<Stream> open)
         {
-            if (!Selected(entry.Key, selection)) return;
-            if (filtered && (entry.Folder || (includes.Length > 0 && !includes.Any(m => MainForm.Matches(entry.Name, m))) ||
-                excludes.Any(m => MainForm.Matches(entry.Name, m)))) return;
-            string key = entry.Key;
-            if (prefix.Length != 0)
-            {
-                if (!Paths.Within(key, prefix) || Paths.Same(key, prefix)) return;
-                key = key.Substring(prefix.Length + 1);
-            }
+            if (filter != null && !filter(entry)) return;
+            string key = prefix.Length == 0 ? entry.Key : entry.Key.Substring(prefix.Length + 1);
+            if (entry.Gzip) job.Meter?.Gzip(entry.Size, false);
             job.Item(key, entry.Gzip ? -1 : entry.Size);
             if (entry.Folder && flatten) return;
             string target = Paths.Target(destination, flatten ? entry.Name : key);
@@ -350,12 +361,15 @@ internal sealed class ArchiveReader(string path, string password = null)
             string requested = target;
             bool UpToDate() => update != Update.All && (!entry.Modified.HasValue ||
                 File.GetLastWriteTimeUtc(requested) >= entry.Modified.Value.ToUniversalTime());
-            if (!exists && update == Update.Freshen) return;
+            if (!exists && update == Update.Freshen) { job.Meter?.Skip(entry.Size); return; }
             if (exists)
             {
                 pending.Flush();
-                if (UpToDate()) return;
-                if (conflict == Conflict.Skip || (conflict == Conflict.Ask && ask?.Invoke(target) != true)) return;
+                if (UpToDate() || conflict == Conflict.Skip || (conflict == Conflict.Ask && ask?.Invoke(target) != true))
+                {
+                    job.Meter?.Skip(entry.Size);
+                    return;
+                }
                 if (conflict == Conflict.Rename) target = Paths.Unique(target);
             }
 
@@ -392,6 +406,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                         if (preserve && entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
                         job.Check();
                     }, conflict == Conflict.Replace ? null : OnCollision, original);
+                    job.Meter?.Resolved();
                     if (written) Interlocked.Increment(ref count);
                 }
                 if (canBatch && !exists && !entry.Gzip && entry.Size is >= 0 and <= 65536)
@@ -417,7 +432,7 @@ internal sealed class ArchiveReader(string path, string password = null)
 
         // A password can be required partway through a mixed archive. Reopen
         // the reader once, retaining the earlier writes and skip decisions.
-        bool all = !filtered && prefix.Length == 0 && (selection == null || selection.Length == 0);
+        bool all = filter == null;
         if (requestPassword == null) Visit(job, true, ExtractMember, recoveryLog != null, all);
         else
         {
@@ -463,6 +478,7 @@ internal sealed class CheckedTarStream(Stream source, Job job) : Stream
         int n = source.Read(buffer, offset, count);
         checksum.Write(buffer, offset, n);
         total += n;
+        job.Meter?.TarPosition(total);
         return n;
     }
     protected override void Dispose(bool disposing)

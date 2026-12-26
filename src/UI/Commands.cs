@@ -181,7 +181,7 @@ internal sealed partial class MainForm
         });
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.3.5\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            "FreeRAR 0.3.6\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
             L.T("This project is independent of RARLAB and win.rar GmbH.") +
             "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
@@ -388,9 +388,11 @@ internal sealed partial class MainForm
                 using var progress = new ExtractionProgress(this, shell);
                 int count = await progress.RunAsync(job =>
                 {
+                    job.Meter.Prepare(job, paths, password, ArchiveReader.ExtractionFilter(selected, selectedPrefix, include, exclude));
                     int total = 0;
                     for (int i = 0; i < paths.Length; i++)
                     {
+                        job.Meter.Begin(i, job.Bytes);
                         job.Item(Path.GetFileName(paths[i]));
                         total += new ArchiveReader(paths[i], password).Extract(
                             folders[i], job, selected, conflict, progress.AskReplace, update, flatten,
@@ -400,7 +402,7 @@ internal sealed partial class MainForm
                     return total;
                 }, background);
                 if (!Inside && !shell) LoadDisk(directory, paths[0]);
-                status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {target}";
+                status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {progress.Elapsed}  •  {target}";
                 if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
             }
             catch (OperationCanceledException) { status.Text = L.T("Cancelled"); }

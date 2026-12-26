@@ -175,7 +175,9 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
-            Check("background, restore, pause, prompt and shell cancel", ExtractionTests.Progress);
+            Check("overall progress, filters, skips and time estimates", () => ExtractionTests.Totals(Path.Combine(Root, "totals")));
+            Check("overall progress on streaming and indexed formats", () => ExtractionTests.ProgressFormats(Path.Combine(Root, "meters")));
+            Check("background, restore, pause, prompt and shell cancel", () => ExtractionTests.Progress(Root));
             Check("Windows display language, aliases and fallback", () =>
             {
                 string Resolve(string name) => L.Resolve(L.Auto, System.Globalization.CultureInfo.GetCultureInfo(name));
@@ -193,6 +195,12 @@ internal static class Program
                     {
                         L.Use(lang.Code);
                         main.RefreshLanguage();
+                        using var progress = new ExtractionProgress(main, false);
+                        var labels = progress.Controls.OfType<System.Windows.Forms.Panel>().Single().Controls
+                            .OfType<System.Windows.Forms.Label>().Where(l => l.Text.Length > 1);
+                        foreach (var label in labels)
+                            Assert(System.Windows.Forms.TextRenderer.MeasureText(label.Text, label.Font).Width <= label.Width,
+                                lang.Code + " clipped extraction label " + label.Text);
                         var prefs = new Settings { Language = lang.Code, BackgroundExtraction = true };
                         using var settings = new Preferences(prefs);
                         var combo = (System.Windows.Forms.ComboBox)settings.Controls.Find("Language", true).Single();

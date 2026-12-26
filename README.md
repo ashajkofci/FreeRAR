@@ -1,4 +1,4 @@
-# FreeRAR 0.3.5
+# FreeRAR 0.3.6
 
 **Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
@@ -10,7 +10,7 @@ Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows
 
 ## Install on Windows x64
 
-Run **FreeRAR-0.3.5-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
+Run **FreeRAR-0.3.6-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
 - **Just me** is the default. Leave **Install for all users** off to install under `%LOCALAPPDATA%\Programs\FreeRAR` without requesting administrator rights.
 - **Install for all users** puts FreeRAR in the 64-bit Program Files folder. Windows requests administrator approval when elevation is required. Declining returns you to setup with your choices intact. The Start menu shortcut, optional desktop shortcut, file handlers and Explorer menu are shared. Changes to shared integration and removal also require administrator rights.
@@ -54,7 +54,8 @@ Additional readers cover JAR, supported ZIPX methods, BZIP2, XZ, Lzip, Zstandard
 - **Open** — Ctrl+O, drag an archive onto the window or double-click it. Enter goes in, Backspace goes up, F4 edits the address. Double-click a nested archive to browse a temporary read-only copy. Save a copy to edit it.
 - **Add** — Alt+A uses selected files and folders. General chooses format, method and update behavior. Advanced sets the password, solid compression, dictionary, name encryption, recovery percentage and split size. RAR-specific controls are disabled for other formats. Use Files to change inputs, Backup for dated names or copies, and Profiles to reuse settings without saving passwords.
 - **Extract** — Alt+E chooses the destination, update and conflict behavior. Advanced filters names with masks such as `*.txt;*.md`. With no selection inside an archive, extraction covers the current folder. Multiple archives selected on disk use distinct subfolders. Alt+W skips conflicts.
-- **Background extraction** — Click **Background** in the progress window to move the operation to the Windows notification area. Click its icon to restore it or right-click to pause, continue or cancel. Overwrite and password questions bring the window back. The file manager returns when the batch ends. Quick actions started in Explorer exit on completion.
+- **Extraction progress** — The upper bar tracks the current file. The lower bar covers the entire selection, including all archives in a batch. Skipped files advance overall progress without contributing to transfer speed. The speed display follows recent activity. Time left is estimated from the average active rate. Pauses and time spent answering questions do not count toward elapsed time. An ≈ sign marks estimates for streams without an exact total. A moving bar means the size is unknown.
+- **Background extraction** — Click **Background** in the progress window to move the operation to the Windows notification area. Hover over the icon for overall progress, speed and time remaining. Click to restore the window or right-click to pause, continue or cancel. Overwrite and password questions bring the window back. The file manager returns when the batch ends. Quick actions started in Explorer exit on completion.
 - Choose **Extract To → Advanced → Background extraction** for one job or **Options → Settings → Background extraction** to start future jobs there, including Explorer commands. From a console use `FreeRAR.exe --folder --background "C:\Data\example.rar"`. The switch also works after `--here`, `--separate` and `--extract`. The alias `-ibck` is accepted in the same position.
 - **Test and inspect** — Alt+T verifies data with available checksums. Alt+V previews text or hex without launching a member. F3 finds names and patterns. Ctrl+I prints small text files. Ctrl+P sets a read password for the session.
 - **Copy and edit** — Ctrl+C stages files for Explorer. Paste before closing FreeRAR. Ctrl+V adds files. F2 renames. Delete asks for confirmation. Ctrl+F saves a favorite.
@@ -71,7 +72,7 @@ Extraction can overlap decoding with up to eight writers for new files of 64 KiB
 
 Editing rebuilds archives in temporary storage. It can change comments, timestamps, permissions, dictionary settings and other metadata. Use **File → Save archive copy as** before important edits. A protected RAR is rebuilt with a 3% record unless another positive percentage is selected. Split, encrypted and locked archives are restricted. Start a multipart set from its first file.
 
-Extraction rejects invalid Windows paths, duplicate names and unsupported links. Files are staged individually. Before replacing a file, FreeRAR checks the size, modification time and Windows change time where available. This can detect competing writes but does not lock the destination. Cancelling can leave completed files. There is no total disk quota. Check available space before extracting unfamiliar archives. TAR has no per-file payload checksum. Windows download-zone information follows extracted files on filesystems supporting named streams.
+Extraction rejects invalid Windows paths, duplicate names and unsupported links. Each file is staged beside its destination and verified before the final move. Normal extraction does not require a second copy of the archive contents in the Windows temporary folder. Before replacing a file, FreeRAR checks the size, modification time and Windows change time where available. This can detect competing writes but does not lock the destination. Cancelling can leave completed files. There is no total disk quota. Check available space before extracting unfamiliar archives. TAR has no per-file payload checksum. Windows download-zone information follows extracted files on filesystems supporting named streams.
 
 Preferences and favorites are stored in `%LOCALAPPDATA%\FreeRAR`. Uninstall keeps preferences. The session log and passwords stay in memory. The antimalware provider controls its own reporting and sample submission policy.
 

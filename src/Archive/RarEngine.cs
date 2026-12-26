@@ -211,6 +211,7 @@ internal static class RarEngine
     {
         var entries = List(path, password, job);
         if (!data) { foreach (var m in entries) visit(m, null); return; }
+        job.Meter?.Catalog(entries, job);
         StreamMembers(path, password, job, entries, visit, false);
     }
 

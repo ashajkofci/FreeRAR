@@ -208,8 +208,83 @@ internal static class ExtractionTests
         Require(Directory.GetFiles(dest).Length == 1 && File.ReadAllText(target) == "original", "Incomplete rollback.");
     }
 
-    public static void Progress()
+    public static void Totals(string root)
     {
+        var data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;
+        string first = Path.Combine(root, "first.zip"), second = Path.Combine(root, "second.7z");
+        string file = Path.Combine(data, "keep.txt");
+        File.WriteAllBytes(file, new byte[1024]);
+        File.WriteAllBytes(Path.Combine(data, "skip.txt"), new byte[333]);
+        File.WriteAllBytes(Path.Combine(data, "other.bin"), new byte[999]);
+        ArchiveWriter.Create(first, new[] { data }, new Job());
+        File.WriteAllBytes(file, new byte[3072]);
+        ArchiveWriter.Create(second, new[] { data }, new Job());
+        var meter = new ExtractionMeter();
+        var job = new Job { Meter = meter };
+        var selection = new[] { "data/keep.txt", "data/skip.txt", "data/other.bin" };
+        var select = ArchiveReader.ExtractionFilter(selection, "data", "*.txt", "skip*");
+        meter.Prepare(job, new[] { first, second }, null, select);
+        meter.Begin(0, 0);
+        string dest = Path.Combine(root, "out");
+        int Extract(string path) => new ArchiveReader(path).Extract(dest, job, selection,
+            prefix: "data", include: "*.txt", exclude: "skip*");
+        Require(Extract(first) == 1, "Wrong selection.");
+        var step = meter.Read(job.Bytes, 2);
+        Require(step.percent == 25 && step.total == 4096 && step.remaining == 6 && !step.estimate,
+            "Wrong batch total or ETA.");
+        meter.Begin(1, job.Bytes);
+        Require(meter.Read(job.Bytes, 2).percent == 25 && Extract(second) == 0, "Skipped file or batch boundary.");
+        Require(job.Bytes == 1024 && meter.Read(job.Bytes, 2).percent == 99, "Early completion or inflated speed.");
+        meter.Finish();
+        Require(meter.Read(job.Bytes, 2).percent == 100, "Did not finish.");
+        Require(ExtractionProgress.Duration(90061) == "25:01:01" && ExtractionProgress.Duration(-1) == "—",
+            "Unknown or long duration.");
+        meter = new ExtractionMeter();
+        job.Meter = meter;
+        meter.Prepare(job, new[] { first }, null, null);
+        meter.Begin(0, job.Bytes);
+        meter.Catalog(new[] { new Member(), new Member() }, job);
+        meter.Resolved();
+        Require(meter.Read(job.Bytes, 1).percent == 50, "No progress for a batch of empty files.");
+    }
+
+    public static void ProgressFormats(string root)
+    {
+        string file = Fixture(root, 1 << 20);
+        foreach (var ext in Formats.Extensions)
+        {
+            string path = Path.Combine(root, "archive" + ext);
+            ArchiveWriter.Create(path, new[] { file }, new Job());
+            var meter = new ExtractionMeter();
+            var job = new Job { Meter = meter };
+            meter.Prepare(job, new[] { path }, null, null);
+            meter.Begin(0, 0);
+            Require(new ArchiveReader(path).Extract(path + ".out", job) == 1, ext);
+            var result = meter.Read(job.Bytes, 1);
+            Require(result.percent == 99 && job.Bytes == 1 << 20, "Wrong counters " + ext);
+            Require(result.estimate == (ext == ".gz" || ext == ".tar.gz"), "Incorrect estimate marker " + ext);
+            if (!result.estimate) Require(result.total == job.Bytes, "Incorrect header total " + ext);
+        }
+        // A small compressed stream can fit entirely in the decoder's first
+        // read even though almost all the files still have to be extracted.
+        string pack = Path.Combine(root, "zeros.tar.gz");
+        string[] zeros = Enumerable.Range(0, 16).Select(i => Path.Combine(root, i + ".bin")).ToArray();
+        foreach (var path in zeros) File.WriteAllBytes(path, new byte[16384]);
+        ArchiveWriter.Create(pack, zeros, new Job());
+        var streamMeter = new ExtractionMeter();
+        var samples = new System.Collections.Generic.List<int>();
+        var streamJob = new Job(report: _ => samples.Add(streamMeter.Read(0, 1).percent)) { Meter = streamMeter };
+        streamMeter.Prepare(streamJob, new[] { pack }, null, null);
+        streamMeter.Begin(0, 0);
+        new ArchiveReader(pack).Extract(pack + ".out", streamJob);
+        Require(samples[0] < 10 && samples[8] >= 40 && samples[8] <= 60,
+            "Decoder read-ahead distorted progress: " + string.Join(", ", samples));
+    }
+
+    public static void Progress(string root)
+    {
+        string sample = Path.Combine(root, "progress.zip");
+        File.WriteAllBytes(sample, Array.Empty<byte>());
         using var browser = new Form { Opacity = 0, ShowInTaskbar = false };
         Exception error = null;
         browser.Shown += async (_, _) =>
@@ -218,10 +293,15 @@ internal static class ExtractionTests
             {
                 using var view = new ExtractionProgress(browser, false) { Opacity = 0 };
                 using var proceed = new ManualResetEventSlim(false);
+                var staged = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var ready = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                 var task = view.RunAsync(job =>
                 {
+                    job.Meter.Prepare(job, new[] { sample }, null, null);
+                    job.Meter.Begin(0, 0);
+                    job.Meter.Catalog(new[] { new Member { Size = 1024 }, new Member { Size = 1024 } }, job);
                     job.Item(new string('x', 100), 1024);
+                    staged.SetResult(true);
                     if (!proceed.Wait(10000)) throw new TimeoutException();
                     ready.SetResult(true);
                     job.Copy(new MemoryStream(new byte[512]), Stream.Null);
@@ -230,10 +310,17 @@ internal static class ExtractionTests
                     {
                         Require(!view.InvokeRequired && view.Visible && browser.Visible && !view.InBackground,
                             "Question hidden in tray or invoked on worker.");
+                        var bars = view.Controls.OfType<Panel>().Single().Controls.OfType<ProgressBar>();
+                        Require(bars.Select(b => b.Value).OrderBy(x => x).SequenceEqual(new[] { 25, 50 }),
+                            "The window must show current and overall percentages.");
+                        var active = view.ActiveTime;
+                        Thread.Sleep(20);
+                        Require(view.ActiveTime == active, "Question time was included.");
                         view.SendToTray();
                         return 7;
                     });
                 }, true);
+                Require(await Task.WhenAny(staged.Task, Task.Delay(10000)) == staged.Task, "Setup timeout.");
                 Require(view.InBackground && !browser.Visible && !view.Visible, "Did not start in tray.");
                 view.RestoreProgress();
                 Require(view.Visible && browser.Visible && !browser.Enabled && !view.InBackground, "Restore failed.");
@@ -241,7 +328,9 @@ internal static class ExtractionTests
                 view.Controls.OfType<Button>().Single(b => b.Text == L.T("Background")).PerformClick();
                 proceed.Set();
                 Require(await Task.WhenAny(ready.Task, Task.Delay(10000)) == ready.Task, "Worker startup timeout.");
+                var paused = view.ActiveTime;
                 await Task.Delay(220);
+                Require(paused == view.ActiveTime, "Paused time was included.");
                 Require(view.InBackground && !task.IsCompleted, "Pause failed.");
                 view.TogglePause();
                 Require(await task == 7 && !view.InBackground && !view.Visible && browser.Visible && browser.Enabled,
