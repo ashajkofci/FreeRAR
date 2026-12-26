@@ -34,6 +34,10 @@ foreach ($path in @("$shared\FreeRAR.exe", $start, $desktop, "HKLM:\$uninstall.A
 }
 $types = Get-Item -LiteralPath "HKLM:\$associations"
 if (($types.GetValueNames() | Sort-Object) -join ',' -ne '.7z,.rar') { throw 'Machine extension selection changed.' }
+foreach ($ext in '.rar','.7z') {
+    $handler = (Get-Item -LiteralPath "HKLM:\Software\Classes\$ext").GetValue('')
+    if ($handler -ne "FreeRAR$ext") { throw "Unexpected handler for $ext - $handler" }
+}
 $command = (Get-Item -LiteralPath "HKLM:\Software\Classes\FreeRAR.rar\shell\open\command").GetValue('')
 if ($command -ne ('"' + $shared + '\FreeRAR.exe" "%1"')) { throw "Incorrect machine open command $command" }
 & "$PSScriptRoot\..\shell\bin\MenuTests.exe" --installed "$shared\FreeRAR.exe"

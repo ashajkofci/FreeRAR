@@ -66,6 +66,11 @@ internal static class FileAssociations
     {
         if (Pending(extensions, Application.ExecutablePath, ext => Handler(ext)).Length == 0) return;
         using var dialog = new Confirmation(extensions);
+        if (owner == null)
+        {
+            dialog.ShowInTaskbar = true;
+            dialog.StartPosition = FormStartPosition.CenterScreen;
+        }
         dialog.ShowDialog(owner);
     }
 
