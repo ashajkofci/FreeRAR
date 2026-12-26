@@ -1,48 +1,57 @@
-# FreeRAR
+# FreeRAR 0.2.0
 
-FreeRAR is an MIT-licensed Windows archive manager. It uses Windows Forms and local libraries. There is no installer, browser runtime, file association change, background service or requirement to install WinRAR.
+FreeRAR is an independent, MIT-licensed Windows archive manager. The application uses Windows Forms, a Rust worker linked to [bitplane/rars](https://github.com/bitplane/rars/tree/v0.13.6), SharpCompress and SharpZipLib. It runs locally without WinRAR, a browser engine, a system service or a separate 7-Zip installation.
 
-## Run
+## Install on Windows x64
 
-Extract **all** files from the portable ZIP into one folder, then open **FreeRAR.exe**. Requires Windows with .NET Framework 4.8 or 4.8.1. The build is unsigned. Open a folder or archive directly by passing its path to FreeRAR.exe.
+Run **FreeRAR-0.2.0-setup.exe**, select the extensions and Explorer options you want, then click **Install**. Setup installs for your account under `%LOCALAPPDATA%\Programs\FreeRAR`. It creates a Start menu shortcut and an uninstaller. The desktop shortcut is optional. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
-| Format | Open, test, extract | Create |
+**Default apps** — Windows controls the final choice for each extension. Setup registers the selected types under Open with. Leave the last box checked to open Default apps and choose FreeRAR. On Windows 10 use the file-type list. On supported Windows 11 builds FreeRAR requests its app-specific settings page. TAR.GZ uses the .gz association. To change your selections later, use **Options → Windows integration**. [Microsoft documents the confirmation screen](https://learn.microsoft.com/en-us/windows/apps/develop/launch/launch-default-apps-settings).
+
+**Explorer** — Right-click one file or folder and open the FreeRAR submenu. Choose Add to archive, quick RAR, ZIP or 7Z. Archives also offer Open, Extract files, Extract here, Extract to named folder and Test. On Windows 11 look under **Show more options**. To combine multiple items use **Send to → FreeRAR**. Quick compression chooses a numbered name if the file already exists.
+
+**Portable** — Extract all files from the Windows ZIP into the same folder and run **FreeRAR.exe**. Keep the helpers beside it. The portable build only registers file types if you ask it to in Options. Clear the integration choices before moving or deleting a registered portable installation.
+
+## Archive support
+
+| Type | Read and extract | Create |
 | --- | --- | --- |
-| RAR | Yes, including compressed archives supported by SharpCompress | RAR 5 Store built in. Optional compression through a separately installed Rar.exe |
-| 7Z | Yes, including solid archives | LZMA2, the default format |
-| TAR | Yes | Uncompressed |
-| GZ | Yes | One file |
-| TAR.GZ / TGZ | Yes | Choose TAR.GZ for multiple files and folders |
-| ZIP | Yes | Deflate |
+| RAR | Single archives and supported multipart sets, including encrypted and solid data | RAR 5 Store, Fast, Normal or Best. Normal is the new-install default. |
+| ZIP | ZIP and compatible variants | Deflate with optional AES-256 |
+| 7Z | Includes solid and password-protected data supported by SharpCompress | LZMA2 |
+| TAR | Standard file and folder entries | Uncompressed |
+| TAR.GZ / TGZ | Streamed with gzip length and checksum checks | Compressed TAR |
+| GZ | Single gzip member | Single file |
 
-RAR Store preserves the data at its original size. If WinRAR is installed in Program Files, the RAR compression menu also offers Fast, Normal and Best via Rar.exe. These choices run the separate program under its own license. No WinRAR or 7-Zip binary is included.
+Additional readers cover JAR, supported ZIPX methods, BZIP2, XZ, Lzip, Zstandard, Unix compress, common wrapped TAR extensions, ARJ, ARC and ACE. Codec and legacy-format variations may be unsupported. Plain compressed streams can require a full read to determine their size.
 
-## Use
+## Everyday commands
 
-- **Open** with Ctrl+O or drop an archive on the file browser. Enter opens a folder. Backspace goes up and returns from archive view. F4 edits the path. Ctrl+F bookmarks it.
-- **Add** with Alt+A after selecting files or folders. Set the name, format and method. An existing destination defaults to adding and replacing matching files. Choose the whole-archive replacement option only if you intend to discard the previous contents.
-- **Extract To** with Alt+E. Inside an archive, no selection means everything under the current folder. Multiple selected archives on disk extract to subfolders named after the archives. Alt+W skips existing files without prompting.
-- **Test** with Alt+T. **View** with Alt+V previews text or hex without launching an archived program. **Find** with F3 searches file names. Use Ctrl+P to set or clear a read password in memory.
-- **Copy** with Ctrl+C, then paste in Explorer before closing FreeRAR. Paste files with Ctrl+V to add them. F2 renames. Delete asks first. F1 opens help.
-- **Tools** includes a wizard, format conversion, reports and Repair. Repair salvages readable entries to a separate ZIP and lists skipped entries. It needs a readable index and cannot reconstruct missing data.
+- **Open** — Ctrl+O, drag an archive onto the window or double-click it. Enter goes in, Backspace goes up, F4 edits the address. Double-click a nested archive to browse a temporary read-only copy. Save a copy to edit it.
+- **Add** — Alt+A uses selected files and folders. General chooses format, method and update behavior. Advanced sets the password, solid compression, dictionary, name encryption, recovery percentage and split size. RAR-specific controls are disabled for other formats. Use Files to change inputs, Backup for dated names or copies, and Profiles to reuse settings without saving passwords.
+- **Extract** — Alt+E chooses the destination, update and conflict behavior. Advanced filters names with masks such as `*.txt;*.md`. With no selection inside an archive, extraction covers the current folder. Multiple archives selected on disk use distinct subfolders. Alt+W skips conflicts.
+- **Test and inspect** — Alt+T verifies data with available checksums. Alt+V previews text or hex without launching a member. F3 finds names and patterns. Ctrl+I prints small text files. Ctrl+P sets a read password for the session.
+- **Copy and edit** — Ctrl+C stages files for Explorer. Paste before closing FreeRAR. Ctrl+V adds files. F2 renames. Delete asks for confirmation. Ctrl+F saves a favorite.
+- **Protect and repair** — Alt+M changes a RAR or ZIP comment. Alt+P adds a RAR recovery record. Alt+L writes the RAR 5 edit-lock flag on eligible archives. This flag discourages changes and provides no confidentiality. Alt+R can use an existing recovery record or salvage readable entries to a separate ZIP.
+- **Tools** — Alt+X produces a self-extracting ZIP for Windows. It asks for a destination, skips existing files and never starts extracted programs. Alt+D requests a Windows AMSI scan of supported entries up to 32 MiB each. Alt+B benchmarks archive creation and verification. Alt+Q converts an archive and Alt+G exports a report.
 
-## Limits and file handling
+## Limits
 
-Editing rebuilds an archive in temporary storage. Allow disk space for the expanded files and new archive. Use **File → Save archive copy as** before editing important archives. Rebuilding can change compression, comments, permissions and other metadata. RAR edits use Store unless you select a separate compressor when adding files. GZ is single-file. Writing encrypted archives, split-volume sets, self-extracting executables and recovery records is outside this release.
+Editing rebuilds archives in temporary storage. It can change comments, timestamps, permissions, dictionary settings and other metadata. Use **File → Save archive copy as** before important edits. A protected RAR is rebuilt with a 3% record unless another positive percentage is selected. Split, encrypted and locked archives are restricted. Start a multipart set from its first file.
 
-Windows device names, unsafe paths, duplicate names and links may cause an archive to be rejected. Extraction stages each file before replacement. Cancellation can leave already completed files. Windows download-zone metadata is copied on filesystems supporting named streams. There is no global decompressed-size quota. Inspect the reported sizes and available disk space before extracting untrusted archives. TAR alone has no per-file data checksum.
+Extraction rejects invalid Windows paths, duplicate names and unsupported links. Files are staged individually. Cancelling can leave completed files. There is no total disk quota. Check available space before extracting unfamiliar archives. TAR has no per-file payload checksum. Windows download-zone information follows extracted files on filesystems supporting named streams.
 
-Favorites and display settings are stored under `%LOCALAPPDATA%\FreeRAR`. Temporary clipboard copies are removed on normal exit when unlocked. Passwords are never saved to settings.
+Preferences and favorites are stored in `%LOCALAPPDATA%\FreeRAR`. Uninstall keeps preferences. The session log and passwords stay in memory. The antimalware provider controls its own reporting and sample submission policy.
 
-## Build and verify
+## Source build and tests
 
-Use a Windows machine with the .NET SDK (tested with 9.0.302) and .NET Framework 4.8 Developer Pack. Open `FreeRAR.sln` in Visual Studio or run these commands in PowerShell from the repository checkout.
+Use Windows x64, the .NET SDK (tested with 9.0.302), .NET Framework 4.8 Developer Pack, Rust stable for x86_64-pc-windows-msvc (tested with 1.101.0), Visual C++ build tools with a Windows SDK and PowerShell 7. NSIS 3.11 builds the installer. Run from the source checkout.
 
 ```powershell
+.\installer\Get-NSIS.ps1
 .\build.ps1
-.\build.ps1 -Interop
 ```
 
-The first command restores locked packages, builds with warnings as errors, runs the regression suite and writes the portable ZIP to `artifacts`. The optional second command also uses an installed 7-Zip, Windows tar, and RAR/UnRAR under Program Files. It checks independent readers, compressed RAR, TAR.GZ and solid encrypted 7Z. No tests modify file associations.
+The first command downloads a pinned NSIS compiler into the ignored build directory and verifies both package hashes. Skip it if makensis.exe is on PATH or MAKENSIS is set. The build restores locked dependencies, compiles, tests, and writes Windows ZIP and setup EXE files under **artifacts**. Use **-PortableOnly** to skip NSIS. The optional **-Interop** suite uses local 7-Zip, UnRAR and Windows tar as independent test tools. The shipped programs do not require them.
 
-See [the project plan](docs/PROJECT.md) and [review log](docs/REVIEWS.md) in the source repository. FreeRAR is an independent project. See [LICENSE](LICENSE) and [third-party notices](THIRD-PARTY-NOTICES.txt).
+The source includes a [feature comparison](FEATURES.md), project plan and review log under **docs**. FreeRAR's original code and artwork use the [MIT license](LICENSE). See [dependency notices](THIRD-PARTY-NOTICES.txt) for the separately licensed libraries, including Apache-2.0 for rars.
