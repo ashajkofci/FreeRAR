@@ -295,6 +295,30 @@ internal static class Program
                 var targets = Paths.BatchFolders(Root, new[] { "Docs.7z", "docs.tar.gz", "Photos.rar" });
                 Assert(targets.Select(Path.GetFileName).SequenceEqual(new[] { "Docs", "docs (2)", "Photos" }));
             });
+            Check("isolated Explorer registration and uninstall", () =>
+            {
+                const string classes = @"Software\Classes\";
+                string sandbox = @"Software\FreeRAR-Test-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(sandbox);
+                    string exe = Path.Combine(Data, "FreeRAR.exe");
+                    using var zip = root.CreateSubKey(classes + ".zip");
+                    zip.SetValue("", "Existing.Handler");
+                    Integration.Configure(root, exe, new[] { ".rar", ".zip" }, true);
+                    using var capabilities = root.OpenSubKey(@"Software\FreeRAR\Capabilities\FileAssociations");
+                    Assert(capabilities.GetValueNames().Length == 2 && capabilities.GetValue(".tar") == null);
+                    using var command = root.OpenSubKey(classes + @"*\shell\FreeRAR\shell\03here\command");
+                    Assert((string)command.GetValue("") == $"\"{exe}\" --here \"%1\"");
+                    using var add = root.OpenSubKey(classes + @"Directory\shell\FreeRAR\shell\06add\command");
+                    Assert((string)add.GetValue("") == $"\"{exe}\" --add \"%1\"");
+                    Integration.Configure(root, exe, Array.Empty<string>(), false);
+                    Assert(root.OpenSubKey(classes + "FreeRAR.rar") == null);
+                    Assert(root.OpenSubKey(classes + @"*\shell\FreeRAR") == null);
+                    Assert((string)zip.GetValue("") == "Existing.Handler");
+                }
+                finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
+            });
             Check("path validation", () =>
             {
                 foreach (string name in new[] { "../file", "/abs", "dir\\..\\escape", "LPT1.txt",

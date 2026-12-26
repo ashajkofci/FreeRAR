@@ -109,6 +109,11 @@ internal sealed partial class MainForm
             settings.Save();
             RefreshView();
         });
+        Command(options.DropDownItems, "Windows integration…", Keys.None, () =>
+        {
+            using var dialog = new IntegrationDialog();
+            dialog.ShowDialog(this);
+        });
         Command(options.DropDownItems, "Refresh", Keys.F5, RefreshView);
         Command(options.DropDownItems, "File list", Keys.None, () =>
         {
@@ -118,7 +123,7 @@ internal sealed partial class MainForm
         });
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.1.0\r\nMIT License  •  FreeRAR contributors\r\n\r\nUses SharpCompress under MIT.\r\nOptional Rar.exe is separately licensed.",
+            "FreeRAR 0.2.0\r\nMIT License  •  FreeRAR contributors\r\n\r\nRAR engine by bitplane (Apache-2.0).\r\nSharpCompress and SharpZipLib (MIT).",
             "About FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Information));
     }
 
@@ -283,20 +288,13 @@ internal sealed partial class MainForm
             flatten = dialog.Flatten;
         }
         string[] selected = Inside ? KeysSelected : null;
-        bool Ask(string name) => (bool?)Invoke(new Func<bool?>(() =>
-        {
-            var result = MessageBox.Show(Form.ActiveForm ?? this, "Replace this file?\r\n" + name,
-                "Confirm file replacement", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
-                MessageBoxDefaultButton.Button2);
-            return result == DialogResult.Cancel ? (bool?)null : result == DialogResult.Yes;
-        })) ?? throw new OperationCanceledException();
         int count = 0;
         string[] folders = batch ? Paths.BatchFolders(target, paths) : new[] { target };
         for (int i = 0; i < paths.Length; i++)
         {
             string path = paths[i], folder = folders[i];
             count += WithPassword(() => Dialog.Run(this, "Extracting files", job =>
-                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, Ask, update, flatten, prefix)));
+                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix)));
         }
         if (!Inside) LoadDisk(directory, paths[0]);
         status.Text = $"Extracted {count:N0} files to {target}";

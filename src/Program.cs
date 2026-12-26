@@ -10,6 +10,14 @@ internal static class Program
     {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
-        Application.Run(new MainForm(args));
+        try
+        {
+            if (!Integration.InstallerCommand(args)) Application.Run(new MainForm(args));
+        }
+        catch (Exception e)
+        {
+            MessageBox.Show(e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Environment.ExitCode = 1;
+        }
     }
 }
