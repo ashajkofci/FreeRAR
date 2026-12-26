@@ -15,6 +15,7 @@ internal static class Program
     {
         bool verify = args.Length == 1 && args[0] == "--verify";
         Application.EnableVisualStyles();
+        L.Use(L.Auto);
         try
         {
             string exe = Application.ExecutablePath;
@@ -31,7 +32,7 @@ internal static class Program
             }
             hash.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
             if (!hash.Hash.SequenceEqual(new BinaryReader(input).ReadBytes(32)))
-                throw new InvalidDataException("The self-extracting archive is incomplete or damaged.");
+                throw new InvalidDataException(L.T("The self-extracting archive is incomplete or damaged."));
             input.Position = 0;
             using var zip = new ZipArchive(input, ZipArchiveMode.Read);
             if (verify)
@@ -45,7 +46,8 @@ internal static class Program
                 return;
             }
             using var pick = new FolderBrowserDialog {
-                Description = $"Extract {zip.Entries.Count:N0} entries ({zip.Entries.Sum(e => e.Length):N0} bytes) to a folder. Existing files are skipped."
+                Description = L.T("Extract files to a folder. Existing files will be skipped.") +
+                    $"\r\n{zip.Entries.Count:N0} {L.T("Items")}   ·   {zip.Entries.Sum(e => e.Length):N0} {L.T("Bytes")}"
             };
             if (pick.ShowDialog() != DialogResult.OK) return;
             byte[] zone = Origin.Read(exe);
@@ -62,14 +64,14 @@ internal static class Program
                     using (var output = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
                     {
                         source.CopyTo(output);
-                        if (output.Length != item.Length) throw new InvalidDataException("Incomplete file.");
+                        if (output.Length != item.Length) throw new InvalidDataException(L.T("Incomplete file."));
                     }
                     Origin.Apply(temp, zone);
                     File.SetLastWriteTimeUtc(temp, item.LastWriteTime.UtcDateTime);
                 });
                 count++;
             }
-            MessageBox.Show($"Extracted {count:N0} files. Skipped {skipped:N0} existing files.", "FreeRAR");
+            MessageBox.Show($"{L.T("Extracted files")}   {count:N0}\r\n{L.T("Existing files skipped")}   {skipped:N0}", "FreeRAR");
         }
         catch (Exception ex)
         {

@@ -72,7 +72,7 @@ internal static class RarEngine
         {
             job.Check();
             Stop();
-            throw new InvalidDataException("RAR read failed. " + errors.Result.Trim());
+            throw new InvalidDataException(L.T("RAR read failed. ") + errors.Result.Trim());
         }
         finally { Stop(); child.WaitForExit(); }
     }
@@ -92,7 +92,7 @@ internal static class RarEngine
 
     static string Write(string path, string[] inputs, int level, RarOptions options, Job job)
     {
-        job.Item("Creating RAR archive…");
+        job.Item(L.T("Creating RAR archive…"));
         return Run(job, new { operation = "create", path, inputs, level, options, password = options.Password });
     }
 
@@ -124,13 +124,13 @@ internal static class RarEngine
             string stem = Path.GetFileName(Formats.Stem(path));
             if (Directory.EnumerateFiles(directory, stem + ".part*.rar").Any(file =>
                 System.Text.RegularExpressions.Regex.IsMatch(file, @"\.part[0-9]+\.rar$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
-                throw new IOException("A volume set with this name already exists.");
+                throw new IOException(L.T("A volume set with this name already exists."));
             var files = Json().Deserialize<string[]>(Write(target, inputs, level, options, job));
             string first = files.First();
-            job.Item("Verifying volumes…");
+            job.Item(L.T("Verifying volumes…"));
             Run(job, new { operation = "test", path = first, password = options.Password });
             var targets = files.Select(file => Paths.Target(directory, stem + Path.GetFileName(file).Substring("parts".Length))).ToArray();
-            if (targets.Any(File.Exists)) throw new IOException("Choose another name. A volume already exists.");
+            if (targets.Any(File.Exists)) throw new IOException(L.T("Choose another name. A volume already exists."));
             job.Check();
             for (int i = 0; i < files.Length; i++)
             {
@@ -161,7 +161,7 @@ internal static class RarEngine
                 job.Check();
                 var m = json.Deserialize<Member>(line);
                 m.Key = Paths.Member(m.Key);
-                if (!seen.Add(m.Key)) throw new InvalidDataException("Duplicate name in RAR: " + m.Key);
+                if (!seen.Add(m.Key)) throw new InvalidDataException(L.T("Duplicate name in RAR: ") + m.Key);
                 if (m.UnixTime.HasValue) m.Modified = DateTimeOffset.FromUnixTimeSeconds(m.UnixTime.Value).UtcDateTime;
                 result.Add(m);
             }
@@ -182,12 +182,12 @@ internal static class RarEngine
                 int length = reader.ReadInt32();
                 if (length <= 0 || length > 2 * 1024 * 1024 ||
                     Paths.Member(Utf8.GetString(reader.ReadBytes(length))) != item.Key)
-                    throw new InvalidDataException("RAR contents changed during extraction.");
+                    throw new InvalidDataException(L.T("RAR contents changed during extraction."));
                 using var input = new Payload(reader);
                 visit(item, () => input);
                 if (!item.Folder) input.CopyTo(Stream.Null);
             }
-            if (stream.ReadByte() != -1) throw new InvalidDataException("Unexpected RAR payload.");
+            if (stream.ReadByte() != -1) throw new InvalidDataException(L.T("Unexpected RAR payload."));
         });
     }
 
@@ -202,7 +202,7 @@ internal static class RarEngine
             {
                 remaining = reader.ReadInt32();
                 if (remaining == 0) { ended = true; return 0; }
-                if (remaining < 0 || remaining > 1024 * 1024) throw new InvalidDataException("Invalid RAR chunk.");
+                if (remaining < 0 || remaining > 1024 * 1024) throw new InvalidDataException(L.T("Invalid RAR chunk."));
             }
             int n = reader.Read(buffer, offset, Math.Min(remaining, count));
             if (n == 0) throw new EndOfStreamException();

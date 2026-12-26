@@ -22,14 +22,14 @@ internal static class Origin
         handle.Dispose();
         // Filesystems without named streams, or an archive without a zone.
         if ((!write && error == 2) || error is 1 or 50 or 123) return null;
-        throw new IOException("Cannot access the file's download zone.", new Win32Exception(error));
+        throw new IOException(L.T("Cannot access the file's download zone."), new Win32Exception(error));
     }
 
     public static byte[] Read(string path)
     {
         using var input = Open(path, false);
         if (input == null) return null;
-        if (input.Length > 65536) throw new IOException("Unexpectedly large download zone.");
+        if (input.Length > 65536) throw new IOException(L.T("Unexpectedly large download zone."));
         using var buffer = new MemoryStream();
         input.CopyTo(buffer);
         return buffer.ToArray();

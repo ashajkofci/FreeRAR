@@ -94,6 +94,44 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
+            Check("Windows display language, aliases and fallback", () =>
+            {
+                string Resolve(string name) => L.Resolve(L.Auto, System.Globalization.CultureInfo.GetCultureInfo(name));
+                Assert(Resolve("fr-CH") == "fr" && Resolve("pt-BR") == "pt" && Resolve("ar-EG") == "ar");
+                Assert(Resolve("zh-CN") == "zh-Hans" && Resolve("zh-HK") == "zh-Hant" && Resolve("zh-TW") == "zh-Hant");
+                Assert(Resolve("fi-FI") == "en" && L.Resolve("de", System.Globalization.CultureInfo.GetCultureInfo("fr-FR")) == "de");
+                Assert(L.Languages.Select(x => x.Code.Split('-')[0]).Distinct().Count() >= 21);
+            });
+            Check("localized menus, dialogs, toolbar and language persistence", () =>
+            {
+                using var main = new MainForm(Array.Empty<string>());
+                try
+                {
+                    foreach (var lang in L.Languages)
+                    {
+                        L.Use(lang.Code);
+                        main.RefreshLanguage();
+                        var prefs = new Settings { Language = lang.Code };
+                        using var settings = new Preferences(prefs);
+                        var combo = (System.Windows.Forms.ComboBox)settings.Controls.Find("Language", true).Single();
+                        Assert(L.Selection(combo) == lang.Code && combo.Items.Count == L.Languages.Length + 1, lang.Code);
+                        string file = Path.Combine(Root, "lang.xml");
+                        prefs.Export(file);
+                        Assert(Settings.Read(file).Language == lang.Code);
+                        Assert(main.MainMenuStrip.Items[0].Text == L.T("&File") && main.MainMenuStrip.Items.Count == 6);
+                        var bar = main.Controls.OfType<System.Windows.Forms.ToolStrip>().Single(b => b.GetType() == typeof(System.Windows.Forms.ToolStrip));
+                        Assert(bar.Items[0].Text == L.T("Add") && bar.Items[1].Text == L.T("Extract To"));
+                        Assert(lang.Code == "en" || L.T("Language") != "Language", lang.Code);
+                        using var add = new AddDialog(Path.Combine(Root, "example.rar"), new[] { Data }, false);
+                        using var extract = new ExtractDialog(Data);
+                        Assert(add.Level == 5 && add.Destination.EndsWith(".rar") && extract.Conflict == Conflict.Ask);
+                        Assert(add.RightToLeftLayout == (lang.Code == "ar"));
+                    }
+                    L.Use("fr");
+                    Assert(L.T("Settings…") == "Paramètres…" && L.T("Extract To") == "Extraire vers");
+                }
+                finally { L.Use("en"); }
+            });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));
             Check("compressed RAR", () =>

@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
+    <Compile Include="../src/Localization.cs" Link="Localization.cs" />
+    <EmbeddedResource Include="../languages/extract.tsv" LogicalName="FreeRAR.extract.tsv" />
     <Compile Include="../src/Archive/Paths.cs" Link="Paths.cs"/>
     <Compile Include="../src/Archive/Origin.cs" Link="Origin.cs"/>
   </ItemGroup>

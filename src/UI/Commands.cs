@@ -10,19 +10,45 @@ namespace FreeRAR;
 
 internal sealed partial class MainForm
 {
+    void ApplySettings()
+    {
+        string previous = L.Code;
+        L.Use(settings.Language);
+        if (previous == L.Code) { RefreshView(); return; }
+        foreach (var window in Application.OpenForms.OfType<MainForm>().ToArray())
+        {
+            window.settings = settings;
+            window.BeginInvoke(new Action(() => window.Guard(window.RefreshLanguage)));
+        }
+        Integration.UpdateLabels();
+    }
+
+    internal void RefreshLanguage()
+    {
+        var selected = KeysSelected;
+        list.ContextMenuStrip?.Dispose();
+        foreach (var bar in new ToolStrip[] { menus, toolbar })
+            while (bar.Items.Count != 0) bar.Items[0].Dispose();
+        L.Direction(this);
+        address.AccessibleName = L.T("Address");
+        BuildCommands(68 * DeviceDpi / 96);
+        Render(selected);
+    }
+
     void BuildCommands(int width)
     {
         ToolStripMenuItem Command(ToolStripItemCollection items, string text, Keys keys, Action run)
         {
-            var item = new ToolStripMenuItem(text, null, (_, _) => Guard(run)) { ShortcutKeys = keys };
+            var item = new ToolStripMenuItem(L.T(text), null, (_, _) => Guard(run)) { ShortcutKeys = keys };
             items.Add(item);
             return item;
         }
-        var file = new ToolStripMenuItem("&File");
-        var commands = new ToolStripMenuItem("&Commands");
-        var tools = new ToolStripMenuItem("&Tools");
-        var options = new ToolStripMenuItem("&Options");
-        var help = new ToolStripMenuItem("&Help");
+        var favorites = new ToolStripMenuItem(L.T("&Favorites"));
+        var file = new ToolStripMenuItem(L.T("&File"));
+        var commands = new ToolStripMenuItem(L.T("&Commands"));
+        var tools = new ToolStripMenuItem(L.T("&Tools"));
+        var options = new ToolStripMenuItem(L.T("&Options"));
+        var help = new ToolStripMenuItem(L.T("&Help"));
         menus.Items.AddRange(new ToolStripItem[] { file, commands, tools, favorites, options, help });
         Command(file.DropDownItems, "&Open archive…", Keys.Control | Keys.O, PickArchive);
         var save = Command(file.DropDownItems, "Save archive copy &as…", Keys.None, SaveCopy);
@@ -51,12 +77,12 @@ internal sealed partial class MainForm
             var copy = Command(context.Items, text, Keys.None, action);
             if (keys != Keys.None) copy.ShortcutKeyDisplayString = new KeysConverter().ConvertToString(keys);
             if (label == null) return null;
-            var button = new ToolStripButton(label, Artwork.Draw(label, toolbar.ImageScalingSize.Width),
+            var button = new ToolStripButton(L.T(label), Artwork.Draw(label, toolbar.ImageScalingSize.Width),
                 (_, _) => Guard(action)) {
                 DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
                 TextImageRelation = TextImageRelation.ImageAboveText,
-                AutoSize = false, Width = width, Height = toolbar.ImageScalingSize.Height + Font.Height + 10,
-                ToolTipText = text + (keys == Keys.None ? "" : "  (" + copy.ShortcutKeyDisplayString + ")")
+                AutoSize = false, Width = Math.Max(width, TextRenderer.MeasureText(L.T(label), toolbar.Font).Width + 12), Height = toolbar.ImageScalingSize.Height + Font.Height + 10,
+                ToolTipText = L.T(text) + (keys == Keys.None ? "" : "  (" + copy.ShortcutKeyDisplayString + ")")
             };
             if (parent == commands) toolbar.Items.Add(button);
             return button;
@@ -92,11 +118,11 @@ internal sealed partial class MainForm
             CheckNested();
             if (!settings.Favorites.Contains(LocationText, StringComparer.OrdinalIgnoreCase))
             { settings.Favorites.Add(LocationText); settings.Save(); RebuildFavorites(); }
-            status.Text = "Saved to Favorites";
+            status.Text = L.T("Saved to Favorites");
         });
         Command(favorites.DropDownItems, "Organize favorites…", Keys.None, () =>
         {
-            int index = Dialog.Choose(this, "Organize favorites", settings.Favorites.ToArray(), "Remove");
+            int index = Dialog.Choose(this, L.T("Organize favorites"), settings.Favorites.ToArray(), L.T("Remove"));
             if (index < 0) return;
             settings.Favorites.RemoveAt(index);
             settings.Save();
@@ -120,14 +146,14 @@ internal sealed partial class MainForm
             using var dialog = new Preferences(settings);
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
             settings.Save();
-            RefreshView();
+            ApplySettings();
         });
         Command(options.DropDownItems, "Windows integration…", Keys.None, () =>
         {
             using var dialog = new IntegrationDialog();
             dialog.ShowDialog(this);
         });
-        var transfer = new ToolStripMenuItem("Import and export");
+        var transfer = new ToolStripMenuItem(L.T("Import and export"));
         options.DropDownItems.Add(transfer);
         Command(transfer.DropDownItems, "Export settings…", Keys.None, () => TransferSettings(false));
         Command(transfer.DropDownItems, "Import settings…", Keys.None, () => { TransferSettings(true); RebuildFavorites(); });
@@ -144,7 +170,7 @@ internal sealed partial class MainForm
             Render(KeysSelected);
         });
         Command(options.DropDownItems, "View log…", Keys.Control | Keys.L, () =>
-            Dialog.ViewText(this, "Session log", string.Join(Environment.NewLine, log)));
+            Dialog.ViewText(this, L.T("Session log"), string.Join(Environment.NewLine, log)));
         Command(options.DropDownItems, "Clear log", Keys.None, () => log.Clear());
         Command(options.DropDownItems, "Refresh", Keys.F5, RefreshView);
         Command(options.DropDownItems, "File list", Keys.None, () =>
@@ -155,8 +181,10 @@ internal sealed partial class MainForm
         });
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.2.0\r\nMIT License  •  FreeRAR contributors\r\n\r\nRAR engine by bitplane (Apache-2.0).\r\nSharpCompress and SharpZipLib (MIT).",
-            "About FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Information));
+            "FreeRAR 0.3.0\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            L.T("This project is independent of RARLAB and win.rar GmbH.") +
+            "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
+            L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
     }
 
     void CopySelection()
@@ -173,7 +201,7 @@ internal sealed partial class MainForm
                 try { Directory.Delete(stage, true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
             };
-            WithPassword(() => Dialog.Run(this, "Copying files", job =>
+            WithPassword(() => Dialog.Run(this, L.T("Copying files"), job =>
                 new ArchiveReader(archive, password).Extract(stage, job, keys, prefix: prefix)));
             files = Directory.GetFileSystemEntries(stage);
         }
@@ -181,7 +209,7 @@ internal sealed partial class MainForm
         data.SetData(DataFormats.FileDrop, files);
         data.SetText(string.Join(Environment.NewLine, keys));
         Clipboard.SetDataObject(data, true);
-        status.Text = Inside ? "Copied files  •  Paste before closing FreeRAR" : "Files copied";
+        status.Text = Inside ? L.T("Copied files  •  Paste before closing FreeRAR") : L.T("Files copied");
     }
 
     void SelectRows(bool all)
@@ -208,7 +236,7 @@ internal sealed partial class MainForm
     bool Confirm(string text) => MessageBox.Show(this, text, "FreeRAR", MessageBoxButtons.YesNo,
         MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
 
-    Member First() => Selection.FirstOrDefault() ?? throw new IOException("Select a file or folder first.");
+    Member First() => Selection.FirstOrDefault() ?? throw new IOException(L.T("Select a file or folder first."));
 
     void PickArchive()
     {
@@ -238,10 +266,10 @@ internal sealed partial class MainForm
 
     bool SetPassword()
     {
-        string value = Dialog.Prompt(this, "Archive password", "Password for reading archives (leave blank to clear)", "", true);
+        string value = Dialog.Prompt(this, L.T("Archive password"), L.T("Password for reading archives (leave blank to clear)"), "", true);
         if (value == null) return false;
         password = value.Length == 0 ? null : value;
-        status.Text = password == null ? "Password cleared" : "Password set for this session";
+        status.Text = password == null ? L.T("Password cleared") : L.T("Password set for this session");
         return password != null;
     }
 
@@ -260,18 +288,18 @@ internal sealed partial class MainForm
     {
         bool editing = Inside && !create;
         if (editing) CheckNested();
-        if (editing && !Formats.Writable(archive)) throw new IOException("Save a copy with a supported extension first.");
+        if (editing && !Formats.Writable(archive)) throw new IOException(L.T("Save a copy with a supported extension first."));
         if (editing && Formats.Suffix(archive) == ".gz")
-            throw new IOException("GZ holds one file. Create a TAR.GZ archive to combine files.");
+            throw new IOException(L.T("GZ holds one file. Create a TAR.GZ archive to combine files."));
         if (inputs == null && !Inside) inputs = KeysSelected;
         if (inputs == null || inputs.Length == 0)
         {
-            using var pick = new OpenFileDialog { Multiselect = true, Title = "Select files to add", InitialDirectory = directory };
+            using var pick = new OpenFileDialog { Multiselect = true, Title = L.T("Select files to add"), InitialDirectory = directory };
             if (pick.ShowDialog(this) != DialogResult.OK) return;
             inputs = pick.FileNames;
         }
         inputs = inputs.Select(Path.GetFullPath).ToArray();
-        string parent = Path.GetDirectoryName(inputs[0]) ?? throw new IOException("Select files or folders inside the drive.");
+        string parent = Path.GetDirectoryName(inputs[0]) ?? throw new IOException(L.T("Select files or folders inside the drive."));
         string stem = inputs.Length == 1 ? (Directory.Exists(inputs[0]) ? inputs[0] :
             Path.Combine(parent, Path.GetFileNameWithoutExtension(inputs[0]))) : Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
         string initial = editing ? archive : stem + settings.Format;
@@ -285,13 +313,13 @@ internal sealed partial class MainForm
         bool backup = dialog.Backup;
         bool replace = File.Exists(path) && options.VolumeBytes == 0;
         bool merge = replace && dialog.Merge;
-        if (editing && !replace) throw new IOException("The open archive no longer exists.");
-        if (merge && !Confirm("Update this archive and replace matching entries?\r\n" + path +
+        if (editing && !replace) throw new IOException(L.T("The open archive no longer exists."));
+        if (merge && !Confirm(L.T("Update this archive and replace matching entries?\r\n") + path +
             EditNotice())) return;
-        if (!merge && replace && !Confirm("Replace the entire existing archive?\r\n" + path)) return;
+        if (!merge && replace && !Confirm(L.T("Replace the entire existing archive?\r\n") + path)) return;
         int level = dialog.Level;
         bool verify = dialog.Verify;
-        Dialog.Run(this, "Creating archive", job =>
+        Dialog.Run(this, L.T("Creating archive"), job =>
         {
             if (backup && replace)
             {
@@ -312,10 +340,10 @@ internal sealed partial class MainForm
         if (options.Password != null) password = options.Password;
         if (editing || dialog.OpenAfter) OpenArchive(path, editing ? prefix : "");
         else LoadDisk(Path.GetDirectoryName(path), path);
-        status.Text = "Archive saved  •  " + Path.GetFileName(path);
+        status.Text = L.T("Archive saved  •  ") + Path.GetFileName(path);
     }
 
-    static string EditNotice() => "\r\n\r\nRebuilding can change compression and other archive metadata.";
+    static string EditNotice() => L.T("\r\n\r\nRebuilding can change compression and other archive metadata.");
 
     void Extract(bool quick = false)
     {
@@ -346,12 +374,12 @@ internal sealed partial class MainForm
         for (int i = 0; i < paths.Length; i++)
         {
             string path = paths[i], folder = folders[i];
-            count += WithPassword(() => Dialog.Run(this, "Extracting files", job =>
+            count += WithPassword(() => Dialog.Run(this, L.T("Extracting files"), job =>
                 new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix,
                     include: include, exclude: exclude, preserve: preserve)));
         }
         if (!Inside) LoadDisk(directory, paths[0]);
-        status.Text = $"Extracted {count:N0} files to {target}";
+        status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {target}";
         if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
@@ -361,20 +389,20 @@ internal sealed partial class MainForm
         string[] selected = Inside ? KeysSelected : null;
         int count = 0;
         foreach (string path in paths)
-            count += WithPassword(() => Dialog.Run(this, "Testing archive", job =>
+            count += WithPassword(() => Dialog.Run(this, L.T("Testing archive"), job =>
                 new ArchiveReader(path, password).Test(job, selected)));
-        string label = paths.Length == 1 ? paths[0] : $"{paths.Length} archives";
-        MessageBox.Show(this, $"No errors found in {count:N0} entries.\r\n{label}", "Archive test",
+        string label = paths.Length == 1 ? paths[0] : $"{L.T("Archives")}   {paths.Length}";
+        MessageBox.Show(this, $"{L.T("No errors found")}  •  {L.T("Items")}   {count:N0}\r\n{label}", L.T("Archive test"),
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    void Preview(Member m) => Dialog.ViewText(this, m.Name + "  –  FreeRAR Viewer (preview)", PreviewText(m));
+    void Preview(Member m) => Dialog.ViewText(this, m.Name + "  –  " + L.T("FreeRAR Viewer"), PreviewText(m));
 
     string PreviewText(Member m)
     {
-        if (m.Folder) throw new IOException("Select a file to view.");
+        if (m.Folder) throw new IOException(L.T("Select a file to view."));
         byte[] bytes;
-        if (Inside) bytes = WithPassword(() => Dialog.Run(this, "Opening viewer", job =>
+        if (Inside) bytes = WithPassword(() => Dialog.Run(this, L.T("Opening viewer"), job =>
             new ArchiveReader(archive, password).Preview(m.Key, job)));
         else
         {

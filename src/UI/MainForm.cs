@@ -20,7 +20,7 @@ internal sealed partial class MainForm : Form
         AutoCompleteSource = AutoCompleteSource.FileSystem };
     readonly MenuStrip menus = new();
     readonly ToolStrip toolbar = new() { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(5, 3, 0, 4) };
-    readonly ToolStripMenuItem favorites = new("&Favorites");
+    static readonly string[] Headers = { "Name", "Size", "Packed", "Type", "Modified", "CRC32" };
     readonly ToolStripStatusLabel status = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
     readonly ToolStripStatusLabel totals = new() { BorderSides = ToolStripStatusLabelBorderSides.Left };
     readonly ImageList icons = new() { ColorDepth = ColorDepth.Depth32Bit };
@@ -39,13 +39,14 @@ internal sealed partial class MainForm : Form
     string OutputFolder(string path) => Nested ? outerFolder : Path.GetDirectoryName(path);
     void CheckNested()
     {
-        if (Nested) throw new IOException("This nested archive is temporary. Use Save archive copy as to keep an editable copy.");
+        if (Nested) throw new IOException(L.T("This nested archive is temporary. Use Save archive copy as to keep an editable copy."));
     }
 
     public MainForm(string[] args, string parentFolder = null)
     {
         outerFolder = parentFolder;
         if (parentFolder != null) nestedPath = args[0];
+        L.Direction(this);
         Text = "FreeRAR";
         Font = SystemFonts.MessageBoxFont;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -61,11 +62,11 @@ internal sealed partial class MainForm : Form
         foreach (string kind in new[] { "File", "Folder", "Archive", "Up" }) icons.Images.Add(Artwork.Draw(kind, icon));
         list.SmallImageList = icons;
         FormClosed += (_, _) => icons.Dispose();
-        list.Columns.Add("Name", ScalePx(300));
-        list.Columns.Add("Size", ScalePx(116), HorizontalAlignment.Right);
-        list.Columns.Add("Packed", ScalePx(108), HorizontalAlignment.Right);
-        list.Columns.Add("Type", ScalePx(132));
-        list.Columns.Add("Modified", ScalePx(175));
+        list.Columns.Add(L.T("Name"), ScalePx(300));
+        list.Columns.Add(L.T("Size"), ScalePx(116), HorizontalAlignment.Right);
+        list.Columns.Add(L.T("Packed"), ScalePx(108), HorizontalAlignment.Right);
+        list.Columns.Add(L.T("Type"), ScalePx(132));
+        list.Columns.Add(L.T("Modified"), ScalePx(175));
         list.Columns.Add("CRC32", ScalePx(96));
         list.ColumnClick += (_, e) => {
             descending = sort == e.Column && !descending;
@@ -94,12 +95,13 @@ internal sealed partial class MainForm : Form
         BuildCommands(ScalePx(68));
         var bar = new Panel { Dock = DockStyle.Top, Height = 35, Padding = new Padding(4,5,8,5) };
         var up = new Button { Dock = DockStyle.Left, Width = 36, Image = Artwork.Draw("Up", ScalePx(16)),
-            FlatStyle = FlatStyle.Flat, AccessibleName = "Up one level", TabStop = false };
+            FlatStyle = FlatStyle.Flat, AccessibleName = L.T("Up one level"), TabStop = false };
         up.FlatAppearance.BorderSize = 0;
         up.Click += (_, _) => Guard(Up);
         bar.Controls.Add(address);
         bar.Controls.Add(up);
-        address.AccessibleName = "Address";
+        address.RightToLeft = RightToLeft.No;
+        address.AccessibleName = L.T("Address");
         address.KeyDown += (_, e) =>
         {
             if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Guard(() => Go(address.Text)); }
@@ -149,7 +151,7 @@ internal sealed partial class MainForm : Form
     void Guard(Action action)
     {
         try { action(); }
-        catch (OperationCanceledException) { status.Text = "Cancelled"; }
+        catch (OperationCanceledException) { status.Text = L.T("Cancelled"); }
         catch (Exception e)
         {
             log.Add($"{DateTime.Now:T}  {e.Message}");
@@ -193,11 +195,11 @@ internal sealed partial class MainForm : Form
 
     void OpenArchive(string path, string folder = "", string select = null)
     {
-        var entries = WithPassword(() => Dialog.Run(this, "Reading archive", new ArchiveReader(path, password).List));
+        var entries = WithPassword(() => Dialog.Run(this, L.T("Reading archive"), new ArchiveReader(path, password).List));
         archive = path;
         directory = OutputFolder(path);
         members = entries;
-        log.Add($"{DateTime.Now:T}  Opened {path}");
+        log.Add($"{DateTime.Now:T}  {L.T("Opened")} {path}");
         if (folder != "" && !members.Any(m => Paths.Within(m.Key, folder) && (m.Folder || !Paths.Same(m.Key, folder))))
             folder = "";
         ShowFolder(folder, select);
@@ -230,7 +232,7 @@ internal sealed partial class MainForm : Form
     void Render(string[] selected)
     {
         address.Text = LocationText;
-        Text = (Inside ? Path.GetFileName(archive) : directory) + (Nested ? " (nested, read-only)" : "") + "  –  FreeRAR";
+        Text = (Inside ? Path.GetFileName(archive) : directory) + (Nested ? " (" + L.T("Read only") + ")" : "") + "  –  FreeRAR";
         toolbar.Visible = !settings.HideToolbar;
         tree.Visible = settings.FolderTree;
         list.BackColor = tree.BackColor = settings.DarkList ? Color.FromArgb(34, 39, 48) : SystemColors.Window;
@@ -256,12 +258,12 @@ internal sealed partial class MainForm : Form
             for (int i = 0; i < list.Columns.Count; i++)
             {
                 var col = list.Columns[i];
-                col.Text = col.Text.Split(' ')[0] + (sort == i ? (descending ? "  ▾" : "  ▴") : "");
+                col.Text = L.T(Headers[i]) + (sort == i ? (descending ? "  ▾" : "  ▴") : "");
             }
             foreach (var m in ordered)
             {
                 var item = new ListViewItem(new[] { m.Name, m.Folder && !Inside ? "" : m.Size.ToString("N0"),
-                    m.Packed > 0 ? m.Packed.ToString("N0") : "", m.Kind + (m.Encrypted ? " (locked)" : ""),
+                    m.Packed > 0 ? m.Packed.ToString("N0") : "", m.Kind + (m.Encrypted ? " (" + L.T("Locked") + ")" : ""),
                     m.Modified?.ToLocalTime().ToString("g") ?? "", m.Crc?.ToString("X8") ?? "" },
                     m.Folder ? 1 : Formats.Supported(m.Name) ? 2 : 0) { Tag = m, ToolTipText = m.Key };
                 list.Items.Add(item);
@@ -277,11 +279,11 @@ internal sealed partial class MainForm : Form
     void Status()
     {
         var selected = Selection;
-        status.Text = selected.Length == 0 ? (Inside ? "Archive  •  " + Path.GetFileName(archive) : "Ready")
-            : $"{selected.Length:N0} selected   •   {selected.Sum(m => m.Size):N0} bytes";
+        status.Text = selected.Length == 0 ? (Inside ? L.T("Archive") + "  •  " + Path.GetFileName(archive) : L.T("Ready"))
+            : $"{L.T("Selected")}   {selected.Length:N0}   •   {selected.Sum(m => m.Size):N0} {L.T("Bytes")}";
         int folders = rows.Count(m => m.Folder);
         int files = rows.Count - folders;
-        totals.Text = $"   {folders:N0} folder{(folders == 1 ? "" : "s")}   •   {files:N0} file{(files == 1 ? "" : "s")}   •   {rows.Sum(m => m.Size):N0} bytes   ";
+        totals.Text = $"   {L.T("Folders")}   {folders:N0}   •   {L.T("Files")}   {files:N0}   •   {rows.Sum(m => m.Size):N0} {L.T("Bytes")}   ";
     }
 
     void RefreshView()
@@ -314,9 +316,9 @@ internal sealed partial class MainForm : Form
         Directory.CreateDirectory(stage);
         try
         {
-            int count = WithPassword(() => Dialog.Run(this, "Opening nested archive", job =>
+            int count = WithPassword(() => Dialog.Run(this, L.T("Opening nested archive"), job =>
                 new ArchiveReader(archive, password).Extract(stage, job, new[] { item.Key }, flatten: true)));
-            if (count != 1) throw new IOException("Could not open this archive.");
+            if (count != 1) throw new IOException(L.T("Could not open this archive."));
             using var child = new MainForm(new[] { file }, directory);
             child.ShowDialog(this);
         }

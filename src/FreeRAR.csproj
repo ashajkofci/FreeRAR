@@ -14,6 +14,7 @@
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.1.2" />
     <ProjectReference Include="../sfx/FreeRAR.Sfx.csproj" ReferenceOutputAssembly="false" />
     <Content Include="../sfx/bin/$(Configuration)/net48/FreeRAR.Sfx.exe" Link="FreeRAR.Sfx.exe" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../languages/*.tsv" LogicalName="FreeRAR.%(Filename).tsv" />
     <Reference Include="System.Web.Extensions" />
     <Content Include="../engine/target/release/freerar-engine.exe" Link="freerar-engine.exe" CopyToOutputDirectory="PreserveNewest" />
     <Reference Include="System.IO.Compression" />

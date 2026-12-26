@@ -10,19 +10,19 @@ internal sealed partial class MainForm
     void TransferSettings(bool import)
     {
         using FileDialog file = import ? new OpenFileDialog() : new SaveFileDialog { FileName = "FreeRAR.xml" };
-        file.Filter = "FreeRAR settings|*.xml";
+        file.Filter = L.T("FreeRAR settings") + "|*.xml";
         if (file.ShowDialog(this) != DialogResult.OK) return;
         if (!import)
         {
             settings.Export(file.FileName);
-            status.Text = "Settings exported";
+            status.Text = L.T("Settings exported");
             return;
         }
         var loaded = Settings.Read(file.FileName);
-        if (!Confirm("Replace your saved preferences, profiles and favorites with the settings in this file?")) return;
+        if (!Confirm(L.T("Replace your saved preferences, profiles and favorites with the settings in this file?"))) return;
         loaded.Save();
         settings = loaded;
-        RefreshView();
+        ApplySettings();
     }
 
     static TreeNode AddNode(TreeNodeCollection parent, string text, string key)

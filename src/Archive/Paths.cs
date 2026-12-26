@@ -20,7 +20,7 @@ internal static class Paths
         {
             if (part.Length == 0 || part.EndsWith(".") || part.EndsWith(" ") ||
                 part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || Devices.IsMatch(part))
-                throw new InvalidDataException("Unsafe or invalid Windows archive path: " + value);
+                throw new InvalidDataException(L.T("Unsafe or invalid Windows archive path: ") + value);
         }
         return name;
     }
@@ -36,7 +36,7 @@ internal static class Paths
         try
         {
             if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                throw new IOException("Links and junctions are not supported: " + path);
+                throw new IOException(L.T("Links and junctions are not supported: ") + path);
         }
         catch (FileNotFoundException) { }
         catch (DirectoryNotFoundException) { }
@@ -47,7 +47,7 @@ internal static class Paths
         var root = Path.GetFullPath(directory).TrimEnd('\\') + "\\";
         var path = Path.GetFullPath(Path.Combine(root, Member(key)));
         if (!path.StartsWith(root, StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Path leaves the destination folder.");
+            throw new InvalidDataException(L.T("Path leaves the destination folder."));
         for (string current = path; current != null; current = Path.GetDirectoryName(current))
             NoLink(current);
         return path;
@@ -93,7 +93,7 @@ internal static class Paths
             original.Refresh();
             if (replace && (exists != original.Exists || (exists &&
                 (original.Length != length || original.LastWriteTimeUtc != modified))))
-                throw new IOException("The destination changed while writing. Try again: " + path);
+                throw new IOException(L.T("The destination changed while writing. Try again: ") + path);
             if (replace && exists) File.Replace(temp, path, null);
             else File.Move(temp, path);
         }
@@ -117,5 +117,5 @@ internal static class Formats
     public static bool Supported(string path) => Writable(path) || ReadOnly.Contains(Path.GetExtension(path).ToLowerInvariant());
     public static string Stem(string path) => path.Substring(0, path.Length - Suffix(path).Length);
     public static string Change(string path, string suffix) => (Supported(path) ? Stem(path) : path) + suffix;
-    public static string Filter => "Archives|*.rar;*.7z;*.tar;*.gz;*.tgz;*.zip;*" + string.Join(";*", ReadOnly) + "|All files|*.*";
+    public static string Filter => L.T("Archives") + "|*.rar;*.7z;*.tar;*.gz;*.tgz;*.zip;*" + string.Join(";*", ReadOnly) + "|" + L.T("All files") + "|*.*";
 }

@@ -12,6 +12,7 @@ internal class Dialog : Form
 {
     protected Dialog(string title, int width, int height)
     {
+        L.Direction(this);
         Text = title;
         Font = SystemFonts.MessageBoxFont;
         AutoScaleDimensions = new SizeF(96, 96);
@@ -43,7 +44,7 @@ internal class Dialog : Form
     {
         int x = ClientSize.Width - 102, y = ClientSize.Height - 40;
         var accept = ButtonAt(this, ok, x - 96, y);
-        var cancel = ButtonAt(this, "Cancel", x, y);
+        var cancel = ButtonAt(this, L.T("Cancel"), x, y);
         accept.DialogResult = DialogResult.OK;
         cancel.DialogResult = DialogResult.Cancel;
         AcceptButton = accept;
@@ -61,7 +62,7 @@ internal class Dialog : Form
 
     public static string EditComment(Form owner, string text)
     {
-        using var form = new Dialog("Archive comment", 510, 306);
+        using var form = new Dialog(L.T("Archive comment"), 510, 306);
         var box = Put(form, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
             AcceptsReturn = true, Text = text, MaxLength = 16000 }, 14, 14, 482, 236);
         form.Footer();
@@ -102,7 +103,7 @@ internal class Dialog : Form
             var current = Caption(form, "", 16, 15, 424, 24);
             current.AutoEllipsis = true;
             Put(form, new ProgressBar { Style = ProgressBarStyle.Marquee }, 16, 44, 424, 17);
-            var stop = ButtonAt(form, "Cancel", 352, 85, form.Close);
+            var stop = ButtonAt(form, L.T("Cancel"), 352, 85, form.Close);
             form.CancelButton = stop;
             form.FormClosing += (_, e) =>
             {
@@ -110,7 +111,7 @@ internal class Dialog : Form
                 e.Cancel = true;
                 cancel.Cancel();
                 stop.Enabled = false;
-                form.Text = "Cancelling…";
+                form.Text = L.T("Cancelling…");
             };
             using var timer = new System.Windows.Forms.Timer { Interval = 80 };
             timer.Tick += (_, _) =>
@@ -131,6 +132,7 @@ internal class Dialog : Form
             Icon = owner.Icon, KeyPreview = true, ShowInTaskbar = false
         };
         using var font = new Font("Consolas", 10);
+        L.Direction(form);
         form.Controls.Add(new TextBox {
             ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Font = font,
             BackColor = SystemColors.Window, Dock = DockStyle.Fill, Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n")
@@ -156,77 +158,77 @@ internal sealed class AddDialog : Dialog
     public bool Timestamp { get; private set; }
     public bool Backup { get; private set; }
     public string[] Sources { get; private set; }
-    public int Level => method.Text.StartsWith("Fast") ? 1 : method.Text.StartsWith("Best") ? 9 :
+    public int Level => method.SelectedItem as string == "Fast" ? 1 : method.SelectedItem as string == "Best" ? 9 :
         method.SelectedIndex == 0 && (suffix == ".rar" || suffix == ".tar") ? 0 : 5;
 
     public AddDialog(string initial, string[] sources, bool canGzip, bool editing = false, Settings settings = null)
-        : base("Archive name and parameters", 550, 389)
+        : base(L.T("Archive name and parameters"), 550, 389)
     {
         directory = Path.GetDirectoryName(Path.GetFullPath(initial));
         suffix = Formats.Suffix(initial);
         if (suffix == ".tgz") suffix = ".tar.gz";
         var tabs = Put(this, new TabControl(), 12, 12, 526, 322);
-        var page = new TabPage("General") { UseVisualStyleBackColor = true };
+        var page = new TabPage(L.T("General")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
-        var advanced = new TabPage("Advanced") { UseVisualStyleBackColor = true };
-        var comments = new TabPage("Comment") { UseVisualStyleBackColor = true };
+        var advanced = new TabPage(L.T("Advanced")) { UseVisualStyleBackColor = true };
+        var comments = new TabPage(L.T("Comment")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(advanced);
-        var protection = Put(advanced, new GroupBox { Text = "Encryption" }, 15, 10, 484, 122);
-        Caption(protection, "Password", 13, 24, 193);
-        Caption(protection, "Confirm password", 250, 24, 193);
+        var protection = Put(advanced, new GroupBox { Text = L.T("Encryption") }, 15, 10, 484, 122);
+        Caption(protection, L.T("Password"), 13, 24, 193);
+        Caption(protection, L.T("Confirm password"), 250, 24, 193);
         var secret = Put(protection, new TextBox { UseSystemPasswordChar = true }, 14, 45, 216);
         var repeat = Put(protection, new TextBox { UseSystemPasswordChar = true }, 250, 45, 216);
-        var hide = Put(protection, new CheckBox { Text = "Encrypt file names" }, 14, 79, 225);
-        var show = Put(protection, new CheckBox { Text = "Show password" }, 250, 79, 215);
+        var hide = Put(protection, new CheckBox { Text = L.T("Encrypt file names") }, 14, 79, 225);
+        var show = Put(protection, new CheckBox { Text = L.T("Show password") }, 250, 79, 215);
         show.CheckedChanged += (_, _) => secret.UseSystemPasswordChar = repeat.UseSystemPasswordChar = !show.Checked;
 
-        var rar = Put(advanced, new GroupBox { Text = "RAR 5 options" }, 15, 140, 484, 141);
-        var solid = Put(rar, new CheckBox { Text = "Create solid archive" }, 14, 22, 190);
-        var quick = Put(rar, new CheckBox { Text = "Quick open record" }, 14, 53, 190);
-        var hash = Put(rar, new CheckBox { Text = "BLAKE2sp checksums" }, 14, 84, 190);
-        Caption(rar, "Recovery (%)", 216, 26, 118);
+        var rar = Put(advanced, new GroupBox { Text = L.T("RAR 5 options") }, 15, 140, 484, 141);
+        var solid = Put(rar, new CheckBox { Text = L.T("Create solid archive") }, 14, 22, 190);
+        var quick = Put(rar, new CheckBox { Text = L.T("Quick open record") }, 14, 53, 190);
+        var hash = Put(rar, new CheckBox { Text = L.T("BLAKE2sp checksums") }, 14, 84, 190);
+        Caption(rar, L.T("Recovery (%)"), 216, 26, 118);
         var recovery = Put(rar, new NumericUpDown { Maximum = 100 }, 353, 22, 110);
-        Caption(rar, "Split volumes (MiB)", 216, 58, 135);
+        Caption(rar, L.T("Split volumes (MiB)"), 216, 58, 135);
         var volumes = Put(rar, new NumericUpDown { Maximum = 1048576, Enabled = !editing }, 353, 54, 110);
-        Caption(rar, "Dictionary", 216, 90, 116);
-        var dictionary = Choices(rar, new[] { "Automatic", "1 MiB", "4 MiB", "16 MiB", "32 MiB" }, 0, 353, 86, 110);
-        Caption(rar, "Use zero to disable recovery or splitting.", 14, 116, 409);
+        Caption(rar, L.T("Dictionary"), 216, 90, 116);
+        var dictionary = Choices(rar, new[] { L.T("Automatic"), "1 MiB", "4 MiB", "16 MiB", "32 MiB" }, 0, 353, 86, 110);
+        Caption(rar, L.T("Use zero to disable recovery or splitting."), 14, 116, 409);
 
-        Caption(comments, "Archive comment", 15, 14, 420);
+        Caption(comments, L.T("Archive comment"), 15, 14, 420);
         var note = Put(comments, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
             AcceptsReturn = true, MaxLength = 16000 }, 15, 36, 484, 242);
-        var profileTab = new TabPage("Profiles") { UseVisualStyleBackColor = true };
+        var profileTab = new TabPage(L.T("Profiles")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(profileTab);
-        var backups = new TabPage("Backup") { UseVisualStyleBackColor = true };
+        var backups = new TabPage(L.T("Backup")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(backups);
-        var timestamp = Put(backups, new CheckBox { Text = "Append the date and time to the archive name", Enabled = !editing }, 17, 22, 480);
-        var backup = Put(backups, new CheckBox { Text = "Keep a dated copy before updating an existing archive" }, 17, 56, 480);
-        Caption(backups, "Backup copies are stored alongside the original. FreeRAR leaves all source files in place.", 18, 101, 455, 50);
-        var files = new TabPage("Files") { UseVisualStyleBackColor = true };
+        var timestamp = Put(backups, new CheckBox { Text = L.T("Append the date and time to the archive name"), Enabled = !editing }, 17, 22, 480);
+        var backup = Put(backups, new CheckBox { Text = L.T("Keep a dated copy before updating an existing archive") }, 17, 56, 480);
+        Caption(backups, L.T("Backup copies are stored alongside the original. FreeRAR leaves all source files in place."), 18, 101, 455, 50);
+        var files = new TabPage(L.T("Files")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(files);
         tabs.TabPages.Add(comments);
         var sourceList = Put(files, new ListBox { IntegralHeight = false, HorizontalScrollbar = true }, 15, 15, 485, 214);
         sourceList.Items.AddRange(sources);
-        ButtonAt(files, "Add files…", 15, 243, () =>
+        ButtonAt(files, L.T("Add files…"), 15, 243, () =>
         {
             using var pick = new OpenFileDialog { Multiselect = true };
             if (pick.ShowDialog(this) == DialogResult.OK)
                 foreach (string f in pick.FileNames) if (!sourceList.Items.Contains(f)) sourceList.Items.Add(f);
         });
-        ButtonAt(files, "Add folder…", 112, 243, () =>
+        ButtonAt(files, L.T("Add folder…"), 112, 243, () =>
         {
             using var pick = new FolderBrowserDialog();
             if (pick.ShowDialog(this) == DialogResult.OK && !sourceList.Items.Contains(pick.SelectedPath))
                 sourceList.Items.Add(pick.SelectedPath);
         });
-        ButtonAt(files, "Remove", 413, 243, () =>
+        ButtonAt(files, L.T("Remove"), 413, 243, () =>
         {
             if (sourceList.SelectedIndex >= 0) sourceList.Items.RemoveAt(sourceList.SelectedIndex);
         });
 
-        Caption(page, "Archive name", 15, 14, 470);
+        Caption(page, L.T("Archive name"), 15, 14, 470);
         name = Put(page, new TextBox { Text = initial, ReadOnly = editing }, 16, 36, 388);
-        ButtonAt(page, "Browse…", 412, 33, () =>
+        ButtonAt(page, L.T("Browse…"), 412, 33, () =>
         {
             using var dialog = new SaveFileDialog { FileName = name.Text, Filter = Formats.Filter, OverwritePrompt = false };
             if (dialog.ShowDialog(this) != DialogResult.OK) return;
@@ -235,19 +237,21 @@ internal sealed class AddDialog : Dialog
             if (index >= 0 && formats[index].Enabled) formats[index].Checked = true;
         }).Enabled = !editing;
 
-        var group = Put(page, new GroupBox { Text = "Archive format" }, 16, 78, 484, 62);
+        var group = Put(page, new GroupBox { Text = L.T("Archive format") }, 16, 78, 484, 62);
         formats = Formats.Extensions.Select((ext, i) => Put(group, new RadioButton {
             Text = ext.Substring(1).ToUpperInvariant(), Checked = ext == suffix,
             Enabled = (!editing || suffix == ext) && (ext != ".gz" || canGzip)
         }, 14 + i*77, 23, 77)).ToArray();
 
-        Caption(page, "Compression method", 16, 158, 220);
+        Caption(page, L.T("Compression method"), 16, 158, 220);
         method = Choices(page, new[] { "Normal" }, 0, 16, 180, 219);
-        Caption(page, "If archive exists", 16, 210, 220);
-        mode = Choices(page, new[] { "Add and replace files", "Replace entire archive" }, 0, 16, 229, 219);
-        var options = Put(page, new GroupBox { Text = "Archiving options" }, 251, 151, 249, 92);
-        verify = Put(options, new CheckBox { Text = "Test archived files", Checked = true, Enabled = !editing }, 13, 23, 220);
-        open = Put(options, new CheckBox { Text = "Open archive when done", Checked = editing, Enabled = !editing }, 13, 51, 222);
+        method.FormattingEnabled = true;
+        method.Format += (_, e) => e.Value = L.T((string)e.ListItem);
+        Caption(page, L.T("If archive exists"), 16, 210, 220);
+        mode = Choices(page, new[] { L.T("Add and replace files"), L.T("Replace entire archive") }, 0, 16, 229, 219);
+        var options = Put(page, new GroupBox { Text = L.T("Archiving options") }, 251, 151, 249, 92);
+        verify = Put(options, new CheckBox { Text = L.T("Test archived files"), Checked = true, Enabled = !editing }, 13, 23, 220);
+        open = Put(options, new CheckBox { Text = L.T("Open archive when done"), Checked = editing, Enabled = !editing }, 13, 51, 222);
         var hint = Caption(page, "", 16, 257, 485, 37);
         hint.ForeColor = Color.FromArgb(63, 84, 102);
         void SelectFormat()
@@ -276,22 +280,22 @@ internal sealed class AddDialog : Dialog
             method.Enabled = method.Items.Count > 1;
             mode.Enabled = !editing && suffix != ".gz";
             mode.SelectedIndex = suffix == ".gz" && !editing ? 1 : 0;
-            hint.Text = suffix == ".rar" ? "Advanced includes encryption, solid compression, recovery and split volumes."
-                : suffix == ".gz" ? "GZ compresses one file. Use TAR.GZ for folders or multiple files."
-                : editing ? "Adds files to the current archive and replaces matching names." : $"{sources.Length:N0} selected  •  Review the selection on the Files tab.";
+            hint.Text = suffix == ".rar" ? L.T("Advanced includes encryption, solid compression, recovery and split volumes.")
+                : suffix == ".gz" ? L.T("GZ compresses one file. Use TAR.GZ for folders or multiple files.")
+                : editing ? L.T("Adds files to the current archive and replaces matching names.") : L.T("Selected") + "   " + sourceList.Items.Count.ToString("N0");
         }
         foreach (var f in formats) f.CheckedChanged += (_, _) => { if (f.Checked) SelectFormat(); };
         SelectFormat();
         settings ??= new Settings();
         var profiles = Put(profileTab, new ListBox { IntegralHeight = false }, 16, 15, 482, 168);
         profiles.Items.AddRange(settings.Profiles.ToArray());
-        Caption(profileTab, "Profiles save compression, verification and backup options. Passwords, comments and source paths are excluded.", 18, 196, 476, 40);
-        ButtonAt(profileTab, "Save as…", 16, 245, () =>
+        Caption(profileTab, L.T("Profiles save compression, verification and backup options. Passwords, comments and source paths are excluded."), 18, 196, 476, 40);
+        ButtonAt(profileTab, L.T("Save as…"), 16, 245, () =>
         {
-            string title = Prompt(this, "Save profile", "Profile name")?.Trim();
+            string title = Prompt(this, L.T("Save profile"), L.T("Profile name"))?.Trim();
             if (string.IsNullOrEmpty(title)) return;
             var profile = new CompressionProfile {
-                Name = title, Format = suffix, Method = method.Text, Solid = solid.Checked, QuickOpen = quick.Checked,
+                Name = title, Format = suffix, Method = (string)method.SelectedItem, Solid = solid.Checked, QuickOpen = quick.Checked,
                 StrongHash = hash.Checked, Verify = verify.Checked, Timestamp = timestamp.Checked, Backup = backup.Checked,
                 Recovery = (int)recovery.Value, Volumes = (int)volumes.Value, Dictionary = dictionary.SelectedIndex
             };
@@ -299,11 +303,11 @@ internal sealed class AddDialog : Dialog
             profiles.SelectedIndex = profiles.Items.Add(profile);
             settings.Save();
         });
-        ButtonAt(profileTab, "Apply", 114, 245, () =>
+        ButtonAt(profileTab, L.T("Apply"), 114, 245, () =>
         {
             if (profiles.SelectedItem is not CompressionProfile p) return;
             var button = formats[Array.IndexOf(Formats.Extensions, p.Format)];
-            if (!button.Enabled) { MessageBox.Show(this, "This profile cannot be used for this selection."); return; }
+            if (!button.Enabled) { MessageBox.Show(this, L.T("This profile cannot be used for this selection.")); return; }
             button.Checked = true;
             if (method.Items.Contains(p.Method)) method.SelectedItem = p.Method;
             solid.Checked = p.Solid;
@@ -317,7 +321,7 @@ internal sealed class AddDialog : Dialog
             dictionary.SelectedIndex = p.Dictionary;
             tabs.SelectedTab = page;
         });
-        ButtonAt(profileTab, "Remove", 410, 245, () =>
+        ButtonAt(profileTab, L.T("Remove"), 410, 245, () =>
         {
             if (profiles.SelectedIndex < 0) return;
             settings.Profiles.RemoveAt(profiles.SelectedIndex);
@@ -334,14 +338,14 @@ internal sealed class AddDialog : Dialog
             if (Sources.Length == 0 || (suffix == ".gz" && (Sources.Length != 1 || Directory.Exists(Sources[0]))))
             {
                 tabs.SelectedTab = files;
-                MessageBox.Show(this, "Choose at least one source. GZ accepts a single file.");
+                MessageBox.Show(this, L.T("Choose at least one source. GZ accepts a single file."));
                 e.Cancel = true;
                 return;
             }
             bool useRar = suffix == ".rar";
             if (!protection.Enabled && (secret.TextLength > 0 || repeat.TextLength > 0))
             {
-                if (MessageBox.Show(this, "This format cannot be encrypted. Clear the password and continue without encryption?",
+                if (MessageBox.Show(this, L.T("This format cannot be encrypted. Clear the password and continue without encryption?"),
                     "FreeRAR", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
                 {
                     tabs.SelectedTab = page;
@@ -354,7 +358,7 @@ internal sealed class AddDialog : Dialog
             if (secret.Text != repeat.Text || (hide.Checked && hide.Enabled && secret.TextLength == 0))
             {
                 tabs.SelectedTab = advanced;
-                MessageBox.Show(this, "Check the password and its confirmation. Choose RAR or ZIP for encryption.");
+                MessageBox.Show(this, L.T("Check the password and its confirmation. Choose RAR or ZIP for encryption."));
                 e.Cancel = true;
                 return;
             }

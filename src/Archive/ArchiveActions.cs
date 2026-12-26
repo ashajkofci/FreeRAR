@@ -14,7 +14,7 @@ internal static class ArchiveActions
     public static string Comment(string path, Job job, string password)
     {
         if (Formats.Suffix(path) == ".rar") return RarEngine.Info(path, password, job).Comment;
-        if (Formats.Suffix(path) != ".zip") throw new IOException("Comments require a ZIP or RAR archive.");
+        if (Formats.Suffix(path) != ".zip") throw new IOException(L.T("Comments require a ZIP or RAR archive."));
         using var zip = new ICSharpCode.SharpZipLib.Zip.ZipFile(path);
         return zip.ZipFileComment;
     }
@@ -24,7 +24,7 @@ internal static class ArchiveActions
     {
         var info = RarEngine.Info(path, null, job);
         if (info.Locked || info.Protected || info.Split || info.Hidden)
-            throw new IOException("Lock requires an unlocked, single RAR 5 archive without recovery or encrypted headers.");
+            throw new IOException(L.T("Lock requires an unlocked, single RAR 5 archive without recovery or encrypted headers."));
         Paths.Publish(path, true, temp =>
         {
             using (var source = new SourceFile(path, job))
@@ -34,7 +34,7 @@ internal static class ArchiveActions
                 var reader = new BinaryReader(source);
                 var signature = reader.ReadBytes(8);
                 if (!signature.SequenceEqual(new byte[] { 82, 97, 114, 33, 26, 7, 1, 0 }))
-                    throw new InvalidDataException("This command requires RAR 5.");
+                    throw new InvalidDataException(L.T("This command requires RAR 5."));
                 uint originalCrc = reader.ReadUInt32();
                 long start = source.Position;
                 int Number()
@@ -46,15 +46,15 @@ internal static class ArchiveActions
                         value |= (part & 127) << (7 * i);
                         if (part < 128) return value;
                     }
-                    throw new InvalidDataException("Invalid RAR header.");
+                    throw new InvalidDataException(L.T("Invalid RAR header."));
                 }
                 int length = Number();
                 long end = source.Position + length;
-                if (length > 2097152 || end > source.Length || Number() != 1) throw new InvalidDataException("Invalid main header.");
+                if (length > 2097152 || end > source.Length || Number() != 1) throw new InvalidDataException(L.T("Invalid main header."));
                 int flags = Number();
                 if ((flags & 1) != 0) Number();
                 int index = (int)(source.Position - start);
-                if (source.Position >= end) throw new InvalidDataException("Invalid archive flags.");
+                if (source.Position >= end) throw new InvalidDataException(L.T("Invalid archive flags."));
                 source.Position = start;
                 byte[] bytes = reader.ReadBytes((int)(end - start));
                 uint Crc()
@@ -63,14 +63,14 @@ internal static class ArchiveActions
                     sink.Write(bytes, 0, bytes.Length);
                     return sink.Crc;
                 }
-                if (Crc() != originalCrc) throw new InvalidDataException("Header CRC mismatch.");
+                if (Crc() != originalCrc) throw new InvalidDataException(L.T("Header CRC mismatch."));
                 bytes[index] |= 16;
                 writer.Write(signature);
                 writer.Write(Crc());
                 writer.Write(bytes);
                 source.CopyTo(file);
             }
-            if (!RarEngine.Info(temp, null, job).Locked) throw new IOException("Unable to verify the lock.");
+            if (!RarEngine.Info(temp, null, job).Locked) throw new IOException(L.T("Unable to verify the lock."));
             new ArchiveReader(temp).Test(job);
             Origin.Apply(temp, Origin.Read(path));
         });
@@ -79,7 +79,7 @@ internal static class ArchiveActions
     public static void SelfExtracting(ArchiveReader reader, string output, Job job)
     {
         if (reader.List(job).Any(m => m.Encrypted))
-            throw new IOException("Extract encrypted data separately before creating an unencrypted self-extractor.");
+            throw new IOException(L.T("Extract encrypted data separately before creating an unencrypted self-extractor."));
         Paths.Publish(output, false, temp =>
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite))
@@ -117,8 +117,8 @@ internal sealed class Scanner : IDisposable
     {
         if (bytes.Length == 0) return null;
         Marshal.ThrowExceptionForHR(AmsiScanBuffer(context, bytes, (uint)bytes.Length, name, IntPtr.Zero, out int result));
-        if (result >= 32768) return "Threat reported  •  " + name;
-        if (result >= 16384 && result <= 20479) return "Blocked by policy  •  " + name;
+        if (result >= 32768) return L.T("Threat reported  •  ") + name;
+        if (result >= 16384 && result <= 20479) return L.T("Blocked by policy  •  ") + name;
         return null;
     }
 }

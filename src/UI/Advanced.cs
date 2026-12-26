@@ -15,7 +15,7 @@ internal sealed partial class MainForm
     {
         var item = First();
         if (item.Folder || item.Size > ArchiveReader.PreviewLimit)
-            throw new IOException("Select a text file up to 512 KiB.");
+            throw new IOException(L.T("Select a text file up to 512 KiB."));
         string text = PreviewText(item);
         using var doc = new PrintDocument { DocumentName = item.Name };
         using var font = new Font("Consolas", 10);
@@ -41,84 +41,84 @@ internal sealed partial class MainForm
         string path = TargetArchive();
         string suffix = Formats.Suffix(path);
         if (suffix != ".rar" && (command != "Comment" || suffix != ".zip"))
-            throw new IOException("Use RAR for protection and locking, or RAR and ZIP for comments.");
+            throw new IOException(L.T("Use RAR for protection and locking, or RAR and ZIP for comments."));
         var options = new RarOptions();
         if (command == "Comment")
         {
-            string old = WithPassword(() => Dialog.Run(this, "Reading comment", j => ArchiveActions.Comment(path, j, password)));
+            string old = WithPassword(() => Dialog.Run(this, L.T("Reading comment"), j => ArchiveActions.Comment(path, j, password)));
             string value = Dialog.EditComment(this, old);
             if (value == null || value == old) return;
             options.Comment = value;
         }
         if (command == "Protect")
         {
-            string value = Dialog.Prompt(this, "Protect archive", "Recovery record size as a percentage (1–100)", "3");
+            string value = Dialog.Prompt(this, L.T("Protect archive"), L.T("Recovery record size as a percentage (1–100)"), "3");
             if (value == null) return;
             if (!int.TryParse(value, out int percent) || percent < 1 || percent > 100)
-                throw new ArgumentException("Enter a percentage from 1 to 100.");
+                throw new ArgumentException(L.T("Enter a percentage from 1 to 100."));
             options.Recovery = percent;
         }
         string prompt = command == "Lock"
-            ? "Set the permanent RAR edit lock? It discourages editing and does not encrypt the archive."
-            : "Apply changes to " + Path.GetFileName(path) + "?" + EditNotice();
+            ? L.T("Set the permanent RAR edit lock? It discourages editing and does not encrypt the archive.")
+            : L.T("Apply changes to ") + Path.GetFileName(path) + "?" + EditNotice();
         if (!Confirm(prompt)) return;
-        Dialog.Run(this, command, job =>
+        Dialog.Run(this, L.T(command), job =>
         {
             if (command == "Lock") ArchiveActions.Lock(path, job);
             else ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, rar: options);
             return true;
         });
         RefreshView();
-        status.Text = "Updated " + Path.GetFileName(path);
+        status.Text = L.T("Updated ") + Path.GetFileName(path);
     }
 
     void Scan()
     {
         string path = TargetArchive();
-        if (!Confirm("Submit unpacked files up to 32 MiB each to the Windows antimalware provider? Its own sample submission settings apply.")) return;
-        string result = WithPassword(() => Dialog.Run(this, "Scanning archive", new ArchiveReader(path, password).Scan));
-        Dialog.ViewText(this, "Antimalware scan", result);
+        if (!Confirm(L.T("Submit unpacked files up to 32 MiB each to the Windows antimalware provider? Its own sample submission settings apply."))) return;
+        string result = WithPassword(() => Dialog.Run(this, L.T("Scanning archive"), new ArchiveReader(path, password).Scan));
+        Dialog.ViewText(this, L.T("Antimalware scan"), result);
     }
 
     void Sfx()
     {
         string path = TargetArchive();
-        using var save = new SaveFileDialog { Title = "Create self-extracting archive",
-            Filter = "Self-extracting archive|*.exe", InitialDirectory = OutputFolder(path),
+        using var save = new SaveFileDialog { Title = L.T("Create self-extracting archive"),
+            Filter = L.T("Self-extracting archive") + "|*.exe", InitialDirectory = OutputFolder(path),
             FileName = Path.GetFileName(Formats.Stem(path)) + ".exe", OverwritePrompt = false };
         if (save.ShowDialog(this) != DialogResult.OK) return;
         string output = save.FileName;
-        if (File.Exists(output)) throw new IOException("Choose a new file name.");
-        Dialog.Run(this, "Creating self-extracting archive", job =>
+        if (File.Exists(output)) throw new IOException(L.T("Choose a new file name."));
+        Dialog.Run(this, L.T("Creating self-extracting archive"), job =>
         {
             ArchiveActions.SelfExtracting(new ArchiveReader(path, password), output, job);
             return true;
         });
         LoadDisk(Path.GetDirectoryName(output), output);
-        status.Text = "Created self-extracting archive";
+        status.Text = L.T("Created self-extracting archive");
     }
 
     bool RepairRar(string path)
     {
-        int mode = Dialog.Choose(this, "Repair archive", new[] {
-            "Use the RAR recovery record to repair a separate copy",
-            "Salvage readable entries into a new ZIP"
-        }, "Next >");
+        int mode = Dialog.Choose(this, L.T("Repair archive"), new[] {
+            L.T("Use the RAR recovery record to repair a separate copy"),
+            L.T("Salvage readable entries into a new ZIP")
+        }, L.T("Next >"));
         if (mode < 0) return true;
         if (mode == 1) return false;
-        using var save = new SaveFileDialog { Title = "Repair with recovery record",
-            InitialDirectory = OutputFolder(path), Filter = "RAR archive|*.rar",
+        using var save = new SaveFileDialog { Title = L.T("Repair with recovery record"),
+            InitialDirectory = OutputFolder(path), Filter = "RAR|*.rar",
             FileName = "fixed." + Path.GetFileName(path), OverwritePrompt = false };
         if (save.ShowDialog(this) != DialogResult.OK) return true;
         string output = save.FileName;
-        if (File.Exists(output)) throw new IOException("Choose an unused destination for the repair.");
-        WithPassword(() => Dialog.Run(this, "Repairing archive", job =>
+        if (File.Exists(output)) throw new IOException(L.T("Choose an unused destination for the repair."));
+        WithPassword(() => Dialog.Run(this, L.T("Repairing archive"), job =>
         {
             RarEngine.Repair(path, output, password, job);
             return true;
         }));
         LoadDisk(Path.GetDirectoryName(output), output);
-        status.Text = "Repaired and tested " + Path.GetFileName(output);
+        status.Text = L.T("Repaired and tested ") + Path.GetFileName(output);
         return true;
     }
 
@@ -134,10 +134,10 @@ internal sealed partial class MainForm
                 Array.Copy(content, n - 65536, content, n, 49152);
             string file = Path.Combine(root, "benchmark.bin");
             File.WriteAllBytes(file, content);
-            var result = new StringBuilder("Format     Packed bytes     Pack MiB/s     Test MiB/s\r\n\r\n");
+            var result = new StringBuilder($"{L.T("Format"),-7} {L.T("Packed bytes"),15} {L.T("Packing speed"),14} {L.T("Test speed"),14} (MiB/s)\r\n\r\n");
             foreach (string ext in new[] { ".rar", ".7z", ".zip", ".gz" })
             {
-                job.Item("Benchmarking " + ext);
+                job.Item(L.T("Benchmarking ") + ext);
                 string output = file + ext;
                 var timer = Stopwatch.StartNew();
                 ArchiveWriter.Create(output, new[] { file }, job, verify: false);
@@ -146,16 +146,16 @@ internal sealed partial class MainForm
                 new ArchiveReader(output).Test(job);
                 result.AppendLine($"{ext,-7} {new FileInfo(output).Length,15:N0} {2 / packed,14:F2} {2 / timer.Elapsed.TotalSeconds,14:F2}");
             }
-            return result.AppendLine("\r\n2 MiB mixed sample. Includes engine startup and file I/O.").ToString();
+            return result.AppendLine(L.T("\r\n2 MiB mixed sample. Includes engine startup and file I/O.")).ToString();
         }
         finally { Directory.Delete(root, true); }
     }
 
-    void Benchmark() => Dialog.ViewText(this, "Compression benchmark", Dialog.Run(this, "Benchmark", Measure));
+    void Benchmark() => Dialog.ViewText(this, L.T("Compression benchmark"), Dialog.Run(this, L.T("Benchmark"), Measure));
 
     void SelectMask(bool select)
     {
-        string mask = Dialog.Prompt(this, select ? "Select files" : "Deselect files", "Name pattern, using * and ?", "*");
+        string mask = Dialog.Prompt(this, select ? L.T("Select files") : L.T("Deselect files"), L.T("Name pattern, using * and ?"), "*");
         if (string.IsNullOrEmpty(mask)) return;
         updating = true;
         try

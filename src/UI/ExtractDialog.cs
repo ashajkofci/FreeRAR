@@ -23,25 +23,25 @@ internal sealed class ExtractDialog : Dialog
     public bool ShowFolder => display.Checked;
     public bool Flatten => flatten.Checked;
 
-    public ExtractDialog(string initial, bool batch = false) : base("Extraction path and options", 570, 458)
+    public ExtractDialog(string initial, bool batch = false) : base(L.T("Extraction path and options"), 570, 458)
     {
         directory = batch ? initial : Path.GetDirectoryName(initial);
         var tabs = Put(this, new TabControl(), 12, 12, 546, 390);
-        var page = new TabPage("General") { UseVisualStyleBackColor = true };
+        var page = new TabPage(L.T("General")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
-        var advanced = new TabPage("Advanced") { UseVisualStyleBackColor = true };
+        var advanced = new TabPage(L.T("Advanced")) { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(advanced);
-        Caption(advanced, "Include files matching", 17, 20, 460);
+        Caption(advanced, L.T("Include files matching"), 17, 20, 460);
         include = Put(advanced, new TextBox { Text = "*" }, 17, 42, 498);
-        Caption(advanced, "Exclude files matching", 17, 82, 460);
+        Caption(advanced, L.T("Exclude files matching"), 17, 82, 460);
         exclude = Put(advanced, new TextBox(), 17, 104, 498);
-        Caption(advanced, "Use * and ? in file names. Separate patterns with a semicolon.", 17, 142, 502, 40);
-        preserve = Put(advanced, new CheckBox { Text = "Restore file modification times", Checked = true }, 17, 190, 494);
-        Caption(advanced, "Archive password (blank uses the session password)", 17, 245, 490);
+        Caption(advanced, L.T("Use * and ? in file names. Separate patterns with a semicolon."), 17, 142, 502, 40);
+        preserve = Put(advanced, new CheckBox { Text = L.T("Restore file modification times"), Checked = true }, 17, 190, 494);
+        Caption(advanced, L.T("Archive password (blank uses the session password)"), 17, 245, 490);
         password = Put(advanced, new TextBox { UseSystemPasswordChar = true }, 17, 268, 498);
-        Caption(page, batch ? "Destination path (each archive gets its own subfolder)" : "Destination path (will be created if needed)", 14, 13, 505);
+        Caption(page, batch ? L.T("Destination path (each archive gets its own subfolder)") : L.T("Destination path (will be created if needed)"), 14, 13, 505);
         destination = Put(page, new TextBox { Text = initial }, 15, 35, 410);
-        ButtonAt(page, "Browse…", 434, 33, () =>
+        ButtonAt(page, L.T("Browse…"), 434, 33, () =>
         {
             using var dialog = new FolderBrowserDialog { SelectedPath = destination.Text };
             if (dialog.ShowDialog(this) == DialogResult.OK) destination.Text = dialog.SelectedPath;
@@ -53,11 +53,11 @@ internal sealed class ExtractDialog : Dialog
             return choices.Select((text, i) => Put(group, new RadioButton { Text = text, Checked = i == 0 },
                 12, 19 + i*23, 232, 23)).ToArray();
         }
-        update = Group("Update mode", 75, "Extract and replace files", "Extract and update files", "Freshen existing files only");
-        conflict = Group("Overwrite mode", 181, "Ask before overwrite", "Overwrite without prompt",
-            "Skip existing files", "Rename automatically");
-        display = Put(page, new CheckBox { Text = "Display files in Explorer" }, 18, 307, 245);
-        flatten = Put(page, new CheckBox { Text = "Extract without folder paths" }, 18, 330, 245);
+        update = Group(L.T("Update mode"), 75, L.T("Extract and replace files"), L.T("Extract and update files"), L.T("Freshen existing files only"));
+        conflict = Group(L.T("Overwrite mode"), 181, L.T("Ask before overwrite"), L.T("Overwrite without prompt"),
+            L.T("Skip existing files"), L.T("Rename automatically"));
+        display = Put(page, new CheckBox { Text = L.T("Display files in Explorer") }, 18, 307, 245);
+        flatten = Put(page, new CheckBox { Text = L.T("Extract without folder paths") }, 18, 330, 245);
 
         var tree = Put(page, new TreeView { HideSelection = false, ShowLines = false, ItemHeight = 22 },
             279, 82, 243, 265);
@@ -72,10 +72,10 @@ internal sealed class ExtractDialog : Dialog
             node.Tag = path;
             node.Nodes.Add("…");
         }
-        Node(tree.Nodes, directory, "Archive folder");
-        Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Desktop");
-        Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Documents");
-        Node(tree.Nodes, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), "Downloads");
+        Node(tree.Nodes, directory, L.T("Archive folder"));
+        Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), L.T("Desktop"));
+        Node(tree.Nodes, Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), L.T("Documents"));
+        Node(tree.Nodes, Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), L.T("Downloads")), L.T("Downloads"));
         foreach (var drive in DriveInfo.GetDrives()) Node(tree.Nodes, drive.Name, drive.Name);
         tree.BeforeExpand += (_, e) =>
         {

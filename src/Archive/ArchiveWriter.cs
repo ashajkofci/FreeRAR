@@ -34,7 +34,7 @@ internal static class ArchiveWriter
                     { CompressionLevel = level, ArchiveEncoding = encoding });
             case ".gz":
                 return WriterFactory.OpenWriter(stream, ArchiveType.GZip, new GZipWriterOptions(level) { ArchiveEncoding = encoding });
-            default: throw new NotSupportedException("Choose a supported archive extension.");
+            default: throw new NotSupportedException(L.T("Choose a supported archive extension."));
         }
     }
 
@@ -55,21 +55,21 @@ internal static class ArchiveWriter
     {
         string path = Path.GetFullPath(destination);
         string suffix = Formats.Suffix(path);
-        if (!Formats.Writable(path)) throw new NotSupportedException("Unknown archive format.");
-        if (File.Exists(path) && !replace) throw new IOException("That archive already exists.");
-        if (sources.Length == 0) throw new IOException("Select at least one file or folder.");
+        if (!Formats.Writable(path)) throw new NotSupportedException(L.T("Unknown archive format."));
+        if (File.Exists(path) && !replace) throw new IOException(L.T("That archive already exists."));
+        if (sources.Length == 0) throw new IOException(L.T("Select at least one file or folder."));
         if (suffix == ".gz" && (sources.Length != 1 || Directory.Exists(sources[0])))
-            throw new IOException("GZ holds one file. Choose TAR.GZ for folders or multiple files.");
+            throw new IOException(L.T("GZ holds one file. Choose TAR.GZ for folders or multiple files."));
 
         var roots = sources.Select(s => Path.GetFullPath(s).TrimEnd('\\')).ToArray();
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string root in roots)
         {
             if (Paths.Same(path, root) || path.StartsWith(root + "\\", StringComparison.OrdinalIgnoreCase))
-                throw new IOException("Choose an output outside the source files and folders.");
-            if (!names.Add(Path.GetFileName(root))) throw new IOException("Duplicate source name: " + root);
+                throw new IOException(L.T("Choose an output outside the source files and folders."));
+            if (!names.Add(Path.GetFileName(root))) throw new IOException(L.T("Duplicate source name: ") + root);
         }
-        job.Item("Reading file list…");
+        job.Item(L.T("Reading file list…"));
         var items = roots.SelectMany(p => Walk(p, Path.GetFileName(p), job)).ToList();
         Directory.CreateDirectory(Path.GetDirectoryName(path));
         rar ??= new RarOptions();
@@ -114,9 +114,9 @@ internal static class ArchiveWriter
             }
             if (verify)
             {
-                job.Item("Testing archive…");
+                job.Item(L.T("Testing archive…"));
                 if (new ArchiveReader(temp, rar.Password).Test(job) != items.Count)
-                    throw new InvalidDataException("Unexpected number of files in the new archive.");
+                    throw new InvalidDataException(L.T("Unexpected number of files in the new archive."));
             }
             job.Check();
             Origin.Apply(temp, zone);

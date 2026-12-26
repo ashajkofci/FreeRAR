@@ -25,9 +25,9 @@ internal sealed class Member
     public bool Gzip;
     public long? UnixTime { get; set; }
     public string Name => Path.GetFileName(Key);
-    public string Kind => Folder ? "File folder" : Formats.Supported(Name)
-        ? Formats.Suffix(Name).TrimStart('.').ToUpperInvariant() + " archive"
-        : (Path.GetExtension(Name).TrimStart('.').ToUpperInvariant() + " file").Trim();
+    public string Kind => Folder ? L.T("Folder") : Formats.Supported(Name)
+        ? Formats.Suffix(Name).TrimStart('.').ToUpperInvariant() + " " + L.T("Archive")
+        : (Path.GetExtension(Name).TrimStart('.').ToUpperInvariant() + " " + L.T("File")).Trim();
 }
 
 internal sealed class ArchiveReader(string path, string password = null)
@@ -50,14 +50,14 @@ internal sealed class ArchiveReader(string path, string password = null)
         {
             job.Check();
             if (!string.IsNullOrEmpty(entry.LinkTarget))
-                throw new InvalidDataException("Archive links are not supported: " + entry.Key);
+                throw new InvalidDataException(L.T("Archive links are not supported: ") + entry.Key);
             string key = entry.Key;
             if (type == ArchiveType.GZip && string.IsNullOrEmpty(key))
                 key = Path.GetFileNameWithoutExtension(path);
             if (entry.IsDirectory && (key == "./" || key == ".")) return;
             key = Paths.Member(key ?? "");
             if (!seen.Add(key))
-                throw new InvalidDataException("Duplicate Windows archive name: " + key);
+                throw new InvalidDataException(L.T("Duplicate Windows archive name: ") + key);
 
             uint? crc = null;
             if (!entry.IsDirectory && !entry.IsEncrypted && type != ArchiveType.Tar)
@@ -111,7 +111,7 @@ internal sealed class ArchiveReader(string path, string password = null)
             {
                 job.Check();
                 string key = Paths.Member(entry.Name);
-                if (!seen.Add(key)) throw new InvalidDataException("Duplicate name in ZIP: " + key);
+                if (!seen.Add(key)) throw new InvalidDataException(L.T("Duplicate name in ZIP: ") + key);
                 var item = new Member { Key = key, Folder = entry.IsDirectory, Size = entry.Size,
                     Packed = entry.CompressedSize, Modified = entry.DateTime, Encrypted = entry.IsCrypted,
                     Crc = entry.AESKeySize == 0 && !entry.IsDirectory ? (uint)entry.Crc : null };
@@ -129,12 +129,12 @@ internal sealed class ArchiveReader(string path, string password = null)
             using var reader = ReaderFactory.OpenReader(tar, options);
             while (reader.MoveToNextEntry())
             {
-                if (reader.Type != ArchiveType.Tar) throw new InvalidDataException("Expected a TAR.GZ archive.");
+                if (reader.Type != ArchiveType.Tar) throw new InvalidDataException(L.T("Expected a TAR.GZ archive."));
                 Accept(reader.Entry, ArchiveType.Tar, reader.OpenEntryStream);
             }
             tar.CopyTo(Stream.Null);
             if (tar.Crc != (uint)member.Crc || (uint)tar.Position != (uint)member.Size)
-                throw new InvalidDataException("Invalid or missing TAR.GZ trailer.");
+                throw new InvalidDataException(L.T("Invalid or missing TAR.GZ trailer."));
             return;
         }
         using IArchive archive = suffix == ".gz" ? GZipArchive.OpenArchive(input, options)
@@ -163,7 +163,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         var data = job.Copy(input, output);
         long size = item.Gzip ? (uint)data.size : data.size; // GZip stores size modulo 2^32
         if ((item.Size >= 0 && size != item.Size) || (item.Crc.HasValue && item.Crc != data.crc))
-            throw new InvalidDataException("Length or CRC mismatch: " + item.Key);
+            throw new InvalidDataException(L.T("Length or CRC mismatch: ") + item.Key);
     }
 
     public int Test(Job job, string[] selection = null)
@@ -203,16 +203,16 @@ internal sealed class ArchiveReader(string path, string password = null)
         {
             if (item.Folder || item.Size == 0) return;
             job.Item(item.Key);
-            if (item.Size < 0 || item.Size > limit) { results.Add("Skipped over 32 MiB  •  " + item.Key); return; }
+            if (item.Size < 0 || item.Size > limit) { results.Add(L.T("Skipped over 32 MiB  •  ") + item.Key); return; }
             using var buffer = new MemoryStream((int)item.Size);
             using var source = open();
             var copied = job.Copy(source, buffer, item.Size + 1);
-            if (copied.size != item.Size) throw new InvalidDataException("Unexpected length: " + item.Key);
+            if (copied.size != item.Size) throw new InvalidDataException(L.T("Unexpected length: ") + item.Key);
             string result = scanner.Scan(item.Key, buffer.ToArray());
             if (result != null) results.Add(result);
             count++;
         });
-        string header = $"Submitted {count} files to Windows AMSI. The provider controls detection and reporting.";
+        string header = $"Windows AMSI   •   {L.T("Submitted files")}   {count}";
         return header + "\r\n\r\n" + string.Join("\r\n", results);
     }
 
@@ -259,7 +259,7 @@ internal sealed class ArchiveReader(string path, string password = null)
             job.Item(key);
             if (entry.Folder && flatten) return;
             string target = Paths.Target(destination, flatten ? entry.Name : key);
-            if (Paths.Same(target, Path.GetFullPath(path))) throw new IOException("Cannot overwrite the open archive.");
+            if (Paths.Same(target, Path.GetFullPath(path))) throw new IOException(L.T("Cannot overwrite the open archive."));
             if (entry.Folder)
             {
                 if (update != Update.Freshen) Directory.CreateDirectory(target);
