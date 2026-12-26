@@ -1,3 +1,23 @@
+# FreeRAR 0.3.6 review log
+
+## Round 1 · Extraction workflow
+
+Compared WinRAR 7.13 help with the [progress window documentation](https://acritum.com/software/manuals/winrar/html/helpexecarccmd.htm) and the [temporary folder FAQ](https://documentation.help/WinRAR/HELPFAQ.htm). FreeRAR keeps the current file above a second bar for the entire batch. The header identifies the archive and its position in the batch. The window shows recent speed, active elapsed time and estimated time left. Background hides the windows and keeps the overall progress in the notification area.
+
+Normal Extract To operations still stage each file beside its destination and check it before the final move. This avoids copying a complete extraction from the system temporary folder, including across volumes. Nested archive viewing and clipboard staging are separate operations and were left unchanged.
+
+## Round 2 · Totals and timing
+
+The estimate shares the extraction filter, including selected folders, prefixes and include/exclude masks. It uses archive metadata for indexed formats and marks stream estimates with ≈. A batch of empty files falls back to counting completed files. Skips advance progress without inflating speed. Pauses and time spent in questions are excluded. The overall percentage stays below 100 until the last write succeeds.
+
+A 16-file TAR.GZ test initially showed 99% at every entry because the decoder buffered the entire compressed input. The estimate now also checks decoded TAR position against the gzip size. The regression verifies less than 10% at the first file and 40–60% at the midpoint. Gzip's size field wraps at 4 GiB, so these totals remain estimates.
+
+## Round 3 · Window and release checks
+
+Rendered the WinForms window with sample data in English, French, German, Arabic and Simplified Chinese. Adjusted native bar animation and right-to-left layout. Checked label widths in all 22 locales. The UI tests exercise separate current and overall percentages, tray state, restoration, cancellation, and exclusion of pauses and questions from the timer. The test waits for the worker before pausing it.
+
+The Release build passed 71 checks with `-Interop` and native Explorer menu checks. The stress suite passed 100 paused RAR cancellations and 288 mixed-format SHA-256 checks. The installer is unsigned.
+
 # FreeRAR 0.3.5 review log
 
 ## Round 1 · Benchmark design and compatibility
