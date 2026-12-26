@@ -75,9 +75,9 @@ internal sealed class Preferences : Dialog
         Caption(group, L.T("Default archive format"), 16, 28, 234);
         string[] formats = { ".7z", ".zip", ".rar", ".tar", ".tar.gz" };
         var type = Choices(group, formats, Array.IndexOf(formats, settings.Format), 258, 24, 180);
-        Caption(group, L.T("Language"), 16, 68, 144);
+        Caption(group, L.T("Language"), 16, 68, 130);
         var language = Put(group, new ComboBox { Name = "Language", AccessibleName = L.T("Language"),
-            DropDownWidth = 360, MaxDropDownItems = 12, IntegralHeight = false, DropDownHeight = 280 }, 155, 64, 283);
+            DropDownWidth = 360, MaxDropDownItems = 12, IntegralHeight = true }, 155, 64, 283);
         L.Populate(language, settings.Language);
         var bar = Put(group, new CheckBox { Text = L.T("Show toolbar"), Checked = !settings.HideToolbar }, 16, 107, 420);
         var hidden = Put(group, new CheckBox { Text = L.T("Show hidden files"), Checked = settings.Hidden }, 16, 139, 420);

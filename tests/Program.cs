@@ -115,6 +115,8 @@ internal static class Program
                         var prefs = new Settings { Language = lang.Code };
                         using var settings = new Preferences(prefs);
                         var combo = (System.Windows.Forms.ComboBox)settings.Controls.Find("Language", true).Single();
+                        Assert(!combo.Parent.Controls.OfType<System.Windows.Forms.Label>()
+                            .Any(label => label.Bounds.IntersectsWith(combo.Bounds)), "Language label overlaps the selector");
                         Assert(L.Selection(combo) == lang.Code && combo.Items.Count == L.Languages.Length + 1, lang.Code);
                         string file = Path.Combine(Root, "lang.xml");
                         prefs.Export(file);

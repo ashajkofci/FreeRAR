@@ -42,7 +42,7 @@ internal sealed class InstallPage : Form
 {
     internal static readonly Color Ink = Color.FromArgb(20, 42, 57);
     internal static readonly Color Accent = Color.FromArgb(0, 116, 104);
-    readonly ComboBox language = new() { Name = "Language", DropDownWidth = 375, DropDownHeight = 270 };
+    readonly ComboBox language = new() { Name = "Language", DropDownWidth = 375, MaxDropDownItems = 12 };
     readonly Toggle[] types;
     readonly Toggle explorer, desktop, defaults;
     readonly Label heading, caption, fileTypes, integration, note;
@@ -86,7 +86,6 @@ internal sealed class InstallPage : Form
         heading = Title(19, 28, 21, 471, 42, true);
         caption = Title(10, 30, 78, 124, 29, true);
         Put(language, 163, 78, 332, 30);
-        language.IntegralHeight = false;
         L.Populate(language, L.Auto);
         language.SelectionChangeCommitted += (_, _) => Localize(L.Selection(language));
         fileTypes = Title(11, 30, 130, 270, 30, true);
