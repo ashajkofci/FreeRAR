@@ -2,8 +2,10 @@
 param([switch]$Interop, [switch]$PortableOnly)
 
 $ErrorActionPreference = 'Stop'
+$priorFlags = $env:RUSTFLAGS
 Push-Location -LiteralPath $PSScriptRoot
 try {
+    $env:RUSTFLAGS = '-C target-feature=+crt-static'
     cargo build --manifest-path engine/Cargo.toml --release --locked
     if ($LASTEXITCODE) { throw 'RAR engine build failed.' }
     dotnet restore FreeRAR.sln --locked-mode --source https://api.nuget.org/v3/index.json
@@ -38,4 +40,7 @@ try {
         Get-FileHash -LiteralPath "artifacts\FreeRAR-$version-setup.exe" | Format-List
     }
 }
-finally { Pop-Location }
+finally {
+    $env:RUSTFLAGS = $priorFlags
+    Pop-Location
+}
