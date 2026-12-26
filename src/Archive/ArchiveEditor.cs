@@ -39,9 +39,13 @@ internal static class ArchiveEditor
                 if (Directory.Exists(from)) Directory.Move(from, to);
                 else File.Move(from, to);
             }
+            var inputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (string source in add ?? Array.Empty<string>())
             {
-                if (Paths.Same(Path.GetFullPath(source), path)) throw new IOException("Cannot add an archive to itself.");
+                if (!inputs.Add(Path.GetFileName(source))) throw new IOException("Duplicate input name: " + source);
+                string full = Path.GetFullPath(source).TrimEnd('\\');
+                if (Paths.Same(full, path) || path.StartsWith(full + "\\", StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Cannot add an archive to itself.");
                 Import(source, stage, Paths.Join(folder, Path.GetFileName(source)), job);
             }
             original.Refresh();

@@ -134,11 +134,12 @@ internal class Dialog : Form
 internal sealed class AddDialog : Dialog
 {
     readonly TextBox name;
-    readonly ComboBox method;
+    readonly ComboBox method, mode;
     readonly CheckBox verify, open;
     readonly RadioButton[] formats;
     string suffix;
     public string Destination => Path.GetFullPath(Formats.Change(name.Text.Trim(), suffix));
+    public bool Merge => mode.SelectedIndex == 0;
     public bool Verify => verify.Checked;
     public bool OpenAfter => open.Checked;
     public bool ExternalRar => suffix == ".rar" && method.SelectedIndex > 0;
@@ -178,15 +179,22 @@ internal sealed class AddDialog : Dialog
 
         Caption(page, "Compression method", 16, 158, 220);
         method = Choices(page, new[] { "Normal" }, 0, 16, 180, 219);
+        Caption(page, "If archive exists", 16, 210, 220);
+        mode = Choices(page, new[] { "Add and replace files", "Replace entire archive" }, 0, 16, 229, 219);
         var options = Put(page, new GroupBox { Text = "Archiving options" }, 251, 151, 249, 92);
         verify = Put(options, new CheckBox { Text = "Test archived files", Checked = true, Enabled = !editing }, 13, 23, 220);
         open = Put(options, new CheckBox { Text = "Open archive when done", Checked = editing, Enabled = !editing }, 13, 51, 222);
-        var hint = Caption(page, "", 16, 251, 485, 40);
+        var hint = Caption(page, "", 16, 257, 485, 37);
         hint.ForeColor = Color.FromArgb(63, 84, 102);
         void SelectFormat()
         {
             suffix = Formats.Extensions[Array.FindIndex(formats, f => f.Checked)];
-            if (!editing) name.Text = Formats.Change(name.Text, suffix);
+            if (!editing)
+            {
+                name.Text = Formats.Change(name.Text, suffix);
+                name.SelectionStart = name.Text.Length;
+                name.ScrollToCaret();
+            }
             method.Items.Clear();
             if (suffix == ".rar" || suffix == ".tar")
             {
@@ -201,6 +209,8 @@ internal sealed class AddDialog : Dialog
                 method.SelectedIndex = 1;
             }
             method.Enabled = method.Items.Count > 1;
+            mode.Enabled = !editing && suffix != ".gz";
+            mode.SelectedIndex = suffix == ".gz" && !editing ? 1 : 0;
             hint.Text = suffix == ".rar" ? "FreeRAR stores RAR 5 files without compression. Compressed methods use your separately installed Rar.exe under its own license."
                 : suffix == ".gz" ? "GZ compresses one file. Use TAR.GZ for folders or multiple files."
                 : editing ? "Adds files to the current archive and replaces matching names." : $"{sources.Length:N0} selected  •  Review the selection on the Files tab.";

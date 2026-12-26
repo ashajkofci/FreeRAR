@@ -89,7 +89,7 @@ internal static class Program
                 using var extract = new ExtractDialog(Data);
                 using var settings = new Preferences(new Settings());
                 Assert(form.MainMenuStrip.Items.Count == 6 && add.Level == 5 && extract.Conflict == Conflict.Ask);
-                Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data);
+                Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));
@@ -195,6 +195,40 @@ internal static class Program
                 Assert(log.SequenceEqual(new[] { "My data/sample.txt" }));
                 Assert(new ArchiveReader(dest).Test(Job) == 4);
                 Assert(bytes.SequenceEqual(File.ReadAllBytes(file)));
+            });
+            Check("concurrent edit retains the newer archive", () =>
+            {
+                string file = Path.Combine(Root, "changed.zip");
+                File.Copy(Path.Combine(Root, "archive.zip"), file);
+                var job = new Job(default, message =>
+                {
+                    if (message == "Testing archive…") File.WriteAllText(file, "other update");
+                });
+                Reject<IOException>(() => ArchiveEditor.Rewrite(new ArchiveReader(file), job, new[] { Sample }));
+                Assert(File.ReadAllText(file) == "other update");
+            });
+            Check("reject self-add and duplicate import names", () =>
+            {
+                string file = Path.Combine(Root, "archive.zip");
+                var reader = new ArchiveReader(file);
+                var original = File.ReadAllBytes(file);
+                Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, new[] { Root }));
+                Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, new[] { Sample, Sample }));
+                Assert(File.ReadAllBytes(file).SequenceEqual(original));
+            });
+            Check("failed extraction preserves an existing file", () =>
+            {
+                string dest = Path.Combine(Root, "protect");
+                Directory.CreateDirectory(dest);
+                string existing = Path.Combine(dest, "sample.txt");
+                File.WriteAllText(existing, "keep this");
+                string path = Path.Combine(Root, "damaged.rar");
+                byte[] bytes = File.ReadAllBytes(Path.Combine(Root, "archive.rar"));
+                bytes[5000] ^= 1;
+                File.WriteAllBytes(path, bytes);
+                Reject<Exception>(() => new ArchiveReader(path).Extract(dest, Job,
+                    new[] { "My data/sample.txt" }, Conflict.Replace, flatten: true));
+                Assert(File.ReadAllText(existing) == "keep this" && Directory.GetFiles(dest).Length == 1);
             });
             Check("path validation", () =>
             {

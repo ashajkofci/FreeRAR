@@ -188,6 +188,8 @@ internal sealed partial class MainForm
     void Add(string[] inputs = null, bool create = false)
     {
         bool editing = Inside && !create;
+        if (editing && Formats.Suffix(archive) == ".gz")
+            throw new IOException("GZ holds one file. Create a TAR.GZ archive to combine files.");
         if (inputs == null && !Inside) inputs = KeysSelected;
         if (inputs == null || inputs.Length == 0)
         {
@@ -204,13 +206,16 @@ internal sealed partial class MainForm
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
         string path = editing ? archive : dialog.Destination;
         bool replace = File.Exists(path);
-        if (editing && !Confirm("Rebuild this archive and replace matching entries?" + EditNotice(dialog.ExternalRar))) return;
-        if (!editing && replace && !Confirm("Replace the entire existing archive?\r\n" + path)) return;
+        bool merge = replace && dialog.Merge;
+        if (editing && !replace) throw new IOException("The open archive no longer exists.");
+        if (merge && !Confirm("Update this archive and replace matching entries?\r\n" + path +
+            EditNotice(dialog.ExternalRar, path))) return;
+        if (!merge && replace && !Confirm("Replace the entire existing archive?\r\n" + path)) return;
         int level = dialog.Level;
         bool verify = dialog.Verify, external = dialog.ExternalRar;
         Dialog.Run(this, "Creating archive", job =>
         {
-            if (editing) ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, inputs, prefix,
+            if (merge) ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, inputs, editing ? prefix : "",
                 level: level, useRarTool: external);
             else ArchiveWriter.Create(path, inputs, job, level, replace, verify, external);
             return true;
@@ -220,9 +225,9 @@ internal sealed partial class MainForm
         status.Text = "Archive saved  •  " + Path.GetFileName(path);
     }
 
-    string EditNotice(bool compressed = false) =>
+    string EditNotice(bool compressed = false, string path = null) =>
         "\r\n\r\nRebuilding keeps file contents and may discard archive metadata." +
-        (Formats.Suffix(archive) == ".rar" && !compressed ? " This RAR will use Store mode." : "");
+        (Formats.Suffix(path ?? archive) == ".rar" && !compressed ? " This RAR will use Store mode." : "");
 
     void Extract(bool quick = false)
     {
@@ -242,14 +247,13 @@ internal sealed partial class MainForm
             flatten = dialog.Flatten;
         }
         string[] selected = Inside ? KeysSelected : null;
-        bool Ask(string name) => (bool)Invoke(new Func<bool>(() =>
+        bool Ask(string name) => (bool?)Invoke(new Func<bool?>(() =>
         {
             var result = MessageBox.Show(Form.ActiveForm ?? this, "Replace this file?\r\n" + name,
                 "Confirm file replacement", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
                 MessageBoxDefaultButton.Button2);
-            if (result == DialogResult.Cancel) throw new OperationCanceledException();
-            return result == DialogResult.Yes;
-        }));
+            return result == DialogResult.Cancel ? (bool?)null : result == DialogResult.Yes;
+        })) ?? throw new OperationCanceledException();
         int count = WithPassword(() => Dialog.Run(this, "Extracting files", job =>
             new ArchiveReader(path, password).Extract(target, job, selected, conflict, Ask, update, flatten, prefix)));
         if (!Inside) LoadDisk(directory, path);

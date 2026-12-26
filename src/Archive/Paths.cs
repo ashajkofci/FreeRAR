@@ -67,11 +67,19 @@ internal static class Paths
     public static void Publish(string path, bool replace, Action<string> write)
     {
         string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + Formats.Suffix(path));
+        var original = new FileInfo(path);
+        bool exists = original.Exists;
+        long length = exists ? original.Length : 0;
+        var modified = original.LastWriteTimeUtc;
         try
         {
             write(temp);
             NoLink(path);
-            if (replace && File.Exists(path)) File.Replace(temp, path, null);
+            original.Refresh();
+            if (replace && (exists != original.Exists || (exists &&
+                (original.Length != length || original.LastWriteTimeUtc != modified))))
+                throw new IOException("The destination changed while writing. Try again: " + path);
+            if (replace && exists) File.Replace(temp, path, null);
             else File.Move(temp, path);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
