@@ -105,6 +105,17 @@ internal static class Program
                 Assert(Paths.Publish(file, false, Write, () => (file, true)));
                 Assert(File.ReadAllText(file) == "new data");
             });
+            Check("overwrite question preserves changes made while waiting", () =>
+            {
+                string folder = Directory.CreateDirectory(Path.Combine(Root, "question")).FullName;
+                string file = Path.Combine(folder, "payload.bin");
+                string archive = Path.Combine(Root, "question.zip");
+                File.WriteAllText(file, "original");
+                ArchiveWriter.Create(archive, new[] { file }, new Job());
+                Reject<IOException>(() => new ArchiveReader(archive).Extract(folder, new Job(), conflict: Conflict.Ask,
+                    ask: path => { File.WriteAllText(path, "newer version"); return true; }));
+                Assert(File.ReadAllText(file) == "newer version");
+            });
             foreach (var suffix in new[] { ".zip", ".rar" })
                 Check("cancel paused write " + suffix, () => ExtractionTests.CancelPaused(Path.Combine(Root, "paused" + suffix), suffix));
             File.WriteAllText(Sample, new string('a', 150000));

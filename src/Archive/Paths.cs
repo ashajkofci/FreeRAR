@@ -80,10 +80,12 @@ internal static class Paths
 
     // Keep staging files on the destination volume so a successful edit is a single replacement.
     public static bool Publish(string path, bool replace, Action<string> write,
-        Func<(string target, bool replace)> onCollision = null)
+        Func<(string target, bool replace)> onCollision = null, FileInfo original = null)
     {
         string temp = Path.Combine(Path.GetDirectoryName(path), Guid.NewGuid().ToString("N") + Formats.Suffix(path));
-        var original = new FileInfo(path);
+        // FileInfo caches the metadata read by Exists. Keep the snapshot from
+        // before the overwrite question, even if another writer has finished.
+        original ??= new FileInfo(path);
         bool exists = original.Exists;
         try
         {

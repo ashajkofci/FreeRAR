@@ -266,7 +266,8 @@ internal sealed class ArchiveReader(string path, string password = null)
                 return;
             }
 
-            bool exists = File.Exists(target);
+            var original = new FileInfo(target);
+            bool exists = original.Exists;
             string requested = target;
             bool UpToDate() => update != Update.All && (!entry.Modified.HasValue ||
                 File.GetLastWriteTimeUtc(requested) >= entry.Modified.Value.ToUniversalTime());
@@ -297,7 +298,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                     Origin.Apply(temp, zone);
                     if (preserve && entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
                     job.Check();
-                }, conflict == Conflict.Replace ? null : OnCollision);
+                }, conflict == Conflict.Replace ? null : OnCollision, conflict == Conflict.Rename ? null : original);
                 if (written) count++;
             }
             catch (Exception e) when (recoveryLog != null &&
