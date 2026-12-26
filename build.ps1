@@ -28,7 +28,7 @@ try {
         if ($_ -eq 'SharpZipLib') { 'ICSharpCode.SharpZipLib.dll' } else { "$_.dll" }
     }
     $paths = @($files | ForEach-Object { (Get-Item -LiteralPath (Join-Path $bin $_)).FullName })
-    $paths += (Get-Item -LiteralPath 'LICENSE','README.md','FEATURES.md','THIRD-PARTY-NOTICES.txt').FullName
+    $paths += (Get-Item -LiteralPath 'LICENSE','README.md','NOTICE.md','FEATURES.md','THIRD-PARTY-NOTICES.txt').FullName
     Compress-Archive -LiteralPath $paths -DestinationPath $zip -CompressionLevel Optimal -Force
     Get-FileHash -LiteralPath $zip -Algorithm SHA256 | Format-List
     if (!$PortableOnly) {

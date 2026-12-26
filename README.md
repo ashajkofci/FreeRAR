@@ -1,6 +1,12 @@
 # FreeRAR 0.2.0
 
-FreeRAR is an independent, MIT-licensed Windows archive manager. The application uses Windows Forms, a Rust worker linked to [bitplane/rars](https://github.com/bitplane/rars/tree/v0.13.6), SharpCompress and SharpZipLib. It runs locally without WinRAR, a browser engine, a system service or a separate 7-Zip installation.
+**Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
+
+FreeRAR is an MIT-licensed Windows archive manager. The application uses Windows Forms, a Rust worker linked to [bitplane/rars](https://github.com/bitplane/rars/tree/v0.13.6), SharpCompress and SharpZipLib. It runs locally without WinRAR, a browser engine, a system service or a separate 7-Zip installation.
+
+## Download from GitHub
+
+Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows/windows.yml) and select a successful run for a commit you trust. Its artifacts include the setup executable, portable ZIP and SHA256SUMS.txt. Sign in to GitHub to download Actions artifacts. Pushes, pull requests and manual runs use the same build and test script.
 
 ## Install on Windows x64
 
