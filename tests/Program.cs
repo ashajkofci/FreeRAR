@@ -204,7 +204,7 @@ internal static class Program
                     using var machine = root.CreateSubKey("Machine");
                     using var user = root.CreateSubKey("User");
                     const string caps = @"Software\FreeRAR\Capabilities\FileAssociations";
-                    const string menu = @"Software\Classes\*\shell\FreeRAR";
+                    const string menu = @"Software\Classes\*\shellex\ContextMenuHandlers\FreeRAR";
                     Integration.Configure(user, Path.Combine(Data, "FreeRAR.exe"), new[] { ".zip" }, false);
                     Integration.RegisterMachine(machine, 197); // RAR, 7Z, Explorer, desktop
                     using var shared = machine.OpenSubKey(caps);
@@ -511,13 +511,18 @@ internal static class Program
                     Integration.Configure(root, exe, new[] { ".rar", ".zip" }, true);
                     using var capabilities = root.OpenSubKey(@"Software\FreeRAR\Capabilities\FileAssociations");
                     Assert(capabilities.GetValueNames().Length == 2 && capabilities.GetValue(".tar") == null);
-                    using var command = root.OpenSubKey(classes + @"*\shell\FreeRAR\shell\03here\command");
-                    Assert((string)command.GetValue("") == $"\"{exe}\" --here \"%1\"");
-                    using var add = root.OpenSubKey(classes + @"Directory\shell\FreeRAR\shell\06add\command");
-                    Assert((string)add.GetValue("") == $"\"{exe}\" --add \"%1\"");
+                    foreach (string kind in new[] { "*", "Directory" })
+                    {
+                        using var handler = root.OpenSubKey(classes + kind + @"\shellex\ContextMenuHandlers\FreeRAR");
+                        Assert((string)handler.GetValue("") == Integration.ShellId);
+                    }
+                    using var server = root.OpenSubKey(classes + @"CLSID\" + Integration.ShellId + @"\InprocServer32");
+                    Assert((string)server.GetValue("") == Path.Combine(Data, "FreeRAR.Shell.dll"));
+                    Assert((string)server.GetValue("ThreadingModel") == "Apartment");
                     Integration.Configure(root, exe, Array.Empty<string>(), false);
                     Assert(root.OpenSubKey(classes + "FreeRAR.rar") == null);
                     Assert(root.OpenSubKey(classes + @"*\shell\FreeRAR") == null);
+                    Assert(root.OpenSubKey(classes + @"CLSID\" + Integration.ShellId) == null);
                     Assert((string)zip.GetValue("") == "Existing.Handler");
                 }
                 finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }

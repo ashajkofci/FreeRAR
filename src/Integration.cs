@@ -16,7 +16,9 @@ internal static class Integration
     const string Classes = @"Software\Classes\";
     const string Capabilities = @"Software\FreeRAR\Capabilities";
     const string Registered = @"Software\RegisteredApplications";
-    const string Menu = @"\shell\FreeRAR";
+    internal const string ShellId = "{7a7d0b26-06c7-4072-afa1-ba567e53f4be}";
+    const string HandlerKey = @"\shellex\ContextMenuHandlers\FreeRAR";
+    const string ComKey = Classes + @"CLSID\" + ShellId;
     internal static bool MachineInstall => Paths.Same(Application.StartupPath,
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FreeRAR"));
     static RegistryKey InstallRoot => MachineInstall ? Registry.LocalMachine : Registry.CurrentUser;
@@ -54,7 +56,11 @@ internal static class Integration
             DeleteValue(root, Classes + ext + @"\OpenWithProgids", ProgramId(ext));
         }
         foreach (string kind in new[] { "*", "Directory" })
-            root.DeleteSubKeyTree(Classes + kind + Menu, false);
+        {
+            root.DeleteSubKeyTree(Classes + kind + @"\shell\FreeRAR", false); // pre-0.3.2 cascade
+            root.DeleteSubKeyTree(Classes + kind + HandlerKey, false);
+        }
+        if (!shell) root.DeleteSubKeyTree(ComKey, false);
         const string applications = Classes + @"Applications\FreeRAR.exe";
         root.DeleteSubKeyTree(applications, false);
         root.DeleteSubKeyTree(Capabilities, false);
@@ -83,34 +89,27 @@ internal static class Integration
         }
         if (shell)
         {
+            string dll = Path.Combine(Path.GetDirectoryName(exe), "FreeRAR.Shell.dll");
+            Set(root, ComKey, "", "FreeRAR");
+            Set(root, ComKey + @"\InprocServer32", "", dll);
+            Set(root, ComKey + @"\InprocServer32", "ThreadingModel", "Apartment");
+            void Label(string verb, string text) => Set(root, ComKey + @"\Labels", verb, L.T(text));
+            Label("add", "Add to archive…");
+            Label("rar", "Add to \"{0}\"");
+            Label("mail", "Compress and email…");
+            Label("mail-rar", "Compress to \"{0}\" and email");
+            Label("open", "Open with FreeRAR");
+            Label("extract", "Extract files…");
+            Label("here", "Extract here");
+            Label("folder", "Extract to \"{0}\\\"");
+            Label("separate", "Extract each archive to separate folder");
+            Label("test", "Test archive");
+            Label("zip", "Compress to ZIP");
+            Label("7z", "Compress to 7Z");
+            Set(root, ComKey + @"\Labels", "Extensions", ";" + string.Join(";", Extensions) + ";");
+            Set(root, ComKey + @"\Labels", "Icon", icon);
             foreach (string kind in new[] { "*", "Directory" })
-            {
-                string menu = Classes + kind + Menu;
-                Set(root, menu, "MUIVerb", "FreeRAR");
-                Set(root, menu, "Icon", icon);
-                Set(root, menu, "SubCommands", "");
-                void Verb(string id, string text, string mode, bool archives = false)
-                {
-                    string key = menu + @"\shell\" + id;
-                    Set(root, key, "MUIVerb", text);
-                    Set(root, key, "MultiSelectModel", "Single");
-                    if (archives) Set(root, key, "AppliesTo",
-                        string.Join(" OR ", Extensions.Select(ext => "System.FileExtension:=\"" + ext + "\"")));
-                    Set(root, key + @"\command", "", command + " --" + mode + " \"%1\"");
-                }
-                if (kind == "*")
-                {
-                    Verb("01open", L.T("Open with FreeRAR"), "open", true);
-                    Verb("02extract", L.T("Extract files…"), "extract", true);
-                    Verb("03here", L.T("Extract here"), "here", true);
-                    Verb("04folder", L.T("Extract to named folder"), "folder", true);
-                    Verb("05test", L.T("Test archive"), "test", true);
-                }
-                Verb("06add", L.T("Add to archive…"), "add");
-                Verb("07rar", L.T("Compress to RAR"), "rar");
-                Verb("08zip", L.T("Compress to ZIP"), "zip");
-                Verb("097z", L.T("Compress to 7Z"), "7z");
-            }
+                Set(root, Classes + kind + HandlerKey, "", ShellId);
         }
         if (root == Registry.CurrentUser || root == Registry.LocalMachine)
             SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
@@ -121,7 +120,7 @@ internal static class Integration
         if (MachineInstall) return; // A personal language change cannot change other users' menus.
         // A portable copy must not take over an installed copy's shell registration.
         using var app = Registry.CurrentUser.OpenSubKey(Capabilities);
-        using var shell = Registry.CurrentUser.OpenSubKey(Classes + @"*\shell\FreeRAR");
+        using var shell = Registry.CurrentUser.OpenSubKey(ComKey + @"\Labels");
         var owner = (app?.GetValue("ApplicationIcon") ?? shell?.GetValue("Icon")) as string;
         if (Paths.Same(owner, "\"" + Application.ExecutablePath + "\",0"))
             Configure(Registry.CurrentUser, Application.ExecutablePath, Current(), ShellEnabled());
@@ -141,7 +140,7 @@ internal static class Integration
 
     public static bool ShellEnabled()
     {
-        using var key = InstallRoot.OpenSubKey(Classes + "*" + Menu);
+        using var key = InstallRoot.OpenSubKey(Classes + "*" + HandlerKey);
         return key != null;
     }
 
@@ -248,12 +247,54 @@ internal sealed class IntegrationDialog : Dialog
 
 internal sealed partial class MainForm
 {
-    internal static string QuickDestination(string source, string extension)
+    internal static string SelectionStem(string[] inputs)
     {
-        source = Path.GetFullPath(source).TrimEnd('\\');
-        string path = (Directory.Exists(source) ? source : Path.Combine(Path.GetDirectoryName(source),
-            Path.GetFileNameWithoutExtension(source))) + extension;
-        return File.Exists(path) || Directory.Exists(path) ? Paths.Unique(path) : path;
+        string source = Path.GetFullPath(inputs[0]).TrimEnd('\\');
+        string parent = Path.GetDirectoryName(source) ?? throw new IOException(L.T("Select files or folders inside the drive."));
+        if (inputs.Length > 1)
+            return Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
+        string stem = Path.GetFileNameWithoutExtension(source);
+        return Directory.Exists(source) || stem.Length == 0 ? source : Path.Combine(parent, stem);
+    }
+
+    internal static string ExtractFolder(string archive)
+    {
+        string stem = Formats.Stem(archive);
+        if (Formats.Suffix(archive) == ".rar")
+            stem = System.Text.RegularExpressions.Regex.Replace(stem, @"\.part[0-9]+$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        string parent = Path.GetDirectoryName(archive);
+        string name = Paths.Member(Path.GetFileName(stem));
+        string target = Paths.Target(parent, name);
+        for (int i = 1; File.Exists(target); i++) target = Paths.Target(parent, $"{name}~{i}");
+        return target;
+    }
+
+    void QuickAdd(string[] inputs, string extension)
+    {
+        string output = SelectionStem(inputs) + extension;
+        bool update = extension == ".rar" && File.Exists(output) && !inputs.Any(i => Paths.Same(i, output));
+        if (update && !Confirm(L.T("Update this archive and replace matching entries?\r\n") + output + EditNotice())) return;
+        if (!update && (File.Exists(output) || Directory.Exists(output))) output = Paths.Unique(output);
+        Dialog.Run(this, L.T("Creating archive"), job =>
+        {
+            if (update) ArchiveEditor.Rewrite(new ArchiveReader(output, password), job, inputs);
+            else ArchiveWriter.Create(output, inputs, job);
+            return true;
+        });
+    }
+
+    void Mail(string[] inputs, bool quick)
+    {
+        string folder = Path.Combine(Path.GetTempPath(), "FreeRAR-mail-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(folder);
+        try
+        {
+            if (!quick) { Add(inputs, mailFolder: folder); return; }
+            string output = Path.Combine(folder, Path.GetFileName(SelectionStem(inputs)) + ".rar");
+            Dialog.Run(this, L.T("Creating archive"), job => ArchiveWriter.Create(output, inputs, job));
+            ArchiveMail.Compose(Handle, output);
+        }
+        finally { Directory.Delete(folder, true); }
     }
 
     void ShellAction(string[] args)
@@ -267,21 +308,39 @@ internal sealed partial class MainForm
             case "--add": LoadDisk(directory, path); Add(inputs); return;
             case "--rar":
             case "--zip":
-            case "--7z":
-                string target = QuickDestination(path, "." + args[0].Substring(2));
-                Dialog.Run(this, L.T("Creating archive"), job => { ArchiveWriter.Create(target, inputs, job); return true; });
-                break;
-            case "--extract": OpenArchive(path); Extract(); return;
+            case "--7z": QuickAdd(inputs, "." + args[0].Substring(2)); break;
+            case "--mail":
+            case "--mail-rar": Mail(inputs, args[0] == "--mail-rar"); break;
+            case "--extract": Extract(shellPaths: inputs); break;
             case "--here":
+            case "--separate":
             case "--folder":
-                string output = args[0] == "--here" ? directory : Formats.Stem(path);
-                WithPassword(() => Dialog.Run(this, L.T("Extracting files"), job =>
-                    new ArchiveReader(path, password).Extract(output, job, conflict: Conflict.Ask, ask: AskReplace)));
+                var folders = ShellFolders(inputs, args[0]);
+                for (int i = 0; i < inputs.Length; i++)
+                {
+                    string current = inputs[i], output = folders[i];
+                    WithPassword(() => Dialog.Run(this, L.T("Extracting files"), job =>
+                        new ArchiveReader(current, password).Extract(output, job, conflict: Conflict.Ask, ask: AskReplace)));
+                }
                 break;
-            case "--test": OpenArchive(path); Test(); break;
+            case "--test": TestPaths(inputs); break;
             default: throw new ArgumentException(L.T("Unknown FreeRAR command."));
         }
         Close();
+    }
+
+    internal static string[] ShellFolders(string[] inputs, string verb)
+    {
+        string common = verb == "--folder" ? ExtractFolder(inputs[0]) : null;
+        var used = new System.Collections.Generic.HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        return inputs.Select(path =>
+        {
+            if (verb == "--here") return Path.GetDirectoryName(path);
+            if (common != null) return common;
+            string target = ExtractFolder(path), result = target;
+            for (int i = 2; !used.Add(result) || File.Exists(result); i++) result = $"{target} ({i})";
+            return result;
+        }).ToArray();
     }
 
     bool AskReplace(string name) => (bool?)Invoke(new Func<bool?>(() =>

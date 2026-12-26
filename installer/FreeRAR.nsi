@@ -150,6 +150,18 @@ FunctionEnd
 
 Section "FreeRAR"
     SetOutPath "$INSTDIR"
+    ; Explorer can keep a previously loaded handler mapped until its next restart.
+    ${If} ${FileExists} "$INSTDIR\FreeRAR.Shell.dll"
+        ClearErrors
+        GetTempFileName $0 "$INSTDIR"
+        ${IfNot} ${Errors}
+            Delete "$0"
+            Rename "$INSTDIR\FreeRAR.Shell.dll" "$0"
+            ${IfNot} ${Errors}
+                Delete /REBOOTOK "$0"
+            ${EndIf}
+        ${EndIf}
+    ${EndIf}
     SetOverwrite on
     !include "..\artifacts\install-files.nsh"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -230,6 +242,7 @@ Section "Uninstall"
     Delete "$SMPROGRAMS\FreeRAR.lnk"
     DeleteRegKey SHCTX "$UninstallKey"
 !endif
+    Delete /REBOOTOK "$INSTDIR\FreeRAR.Shell.dll"
     !include "..\artifacts\remove-files.nsh"
     Delete "$INSTDIR\Uninstall.exe"
     RMDir "$INSTDIR"

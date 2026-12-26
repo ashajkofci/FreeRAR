@@ -8,6 +8,8 @@ try {
     $env:RUSTFLAGS = '-C target-feature=+crt-static'
     cargo build --manifest-path engine/Cargo.toml --release --locked
     if ($LASTEXITCODE) { throw 'RAR engine build failed.' }
+    & pwsh -NoProfile -File ./shell/Build.ps1
+    if ($LASTEXITCODE) { throw 'Explorer extension build failed.' }
     dotnet restore FreeRAR.sln --locked-mode --source https://api.nuget.org/v3/index.json
     if ($LASTEXITCODE) { throw 'Package restore failed.' }
     dotnet build FreeRAR.sln -c Release --no-restore -warnaserror
@@ -22,7 +24,7 @@ try {
     $version = ([xml](Get-Content -LiteralPath 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version
     $artifacts = New-Item -ItemType Directory -Path 'artifacts' -Force
     $zip = Join-Path $artifacts.FullName "FreeRAR-$version-windows.zip"
-    $files = @('FreeRAR.exe', 'FreeRAR.exe.config', 'freerar-engine.exe', 'FreeRAR.Sfx.exe')
+    $files = @('FreeRAR.exe', 'FreeRAR.exe.config', 'freerar-engine.exe', 'FreeRAR.Sfx.exe', 'FreeRAR.Shell.dll')
     $locked = (Get-Content -LiteralPath 'src\packages.lock.json' -Raw | ConvertFrom-Json).dependencies.'.NETFramework,Version=v4.8'
     $files += $locked.PSObject.Properties.Name | ForEach-Object {
         if ($_ -eq 'SharpZipLib') { 'ICSharpCode.SharpZipLib.dll' } else { "$_.dll" }

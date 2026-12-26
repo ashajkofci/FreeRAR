@@ -284,7 +284,7 @@ internal sealed partial class MainForm
         }
     }
 
-    void Add(string[] inputs = null, bool create = false)
+    void Add(string[] inputs = null, bool create = false, string mailFolder = null)
     {
         bool editing = Inside && !create;
         if (editing) CheckNested();
@@ -299,9 +299,8 @@ internal sealed partial class MainForm
             inputs = pick.FileNames;
         }
         inputs = inputs.Select(Path.GetFullPath).ToArray();
-        string parent = Path.GetDirectoryName(inputs[0]) ?? throw new IOException(L.T("Select files or folders inside the drive."));
-        string stem = inputs.Length == 1 ? (Directory.Exists(inputs[0]) ? inputs[0] :
-            Path.Combine(parent, Path.GetFileNameWithoutExtension(inputs[0]))) : Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
+        string stem = SelectionStem(inputs);
+        if (mailFolder != null) stem = Path.Combine(mailFolder, Path.GetFileName(stem));
         string initial = editing ? archive : stem + settings.Format;
         if (!editing && inputs.Any(f => Paths.Same(initial, f))) initial = stem + " (new)" + settings.Format;
         using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing, settings);
@@ -310,6 +309,7 @@ internal sealed partial class MainForm
         string path = editing ? archive : dialog.Destination;
         if (dialog.Timestamp) path = Formats.Stem(path) + DateTime.Now.ToString("-yyyyMMdd-HHmmss") + Formats.Suffix(path);
         var options = dialog.Options;
+        if (mailFolder != null && options.VolumeBytes != 0) throw new IOException(L.T("Email requires a single archive."));
         bool backup = dialog.Backup;
         bool replace = File.Exists(path) && options.VolumeBytes == 0;
         bool merge = replace && dialog.Merge;
@@ -337,6 +337,7 @@ internal sealed partial class MainForm
             else path = ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
             return true;
         });
+        if (mailFolder != null) { ArchiveMail.Compose(Handle, path); return; }
         if (options.Password != null) password = options.Password;
         if (editing || dialog.OpenAfter) OpenArchive(path, editing ? prefix : "");
         else LoadDisk(Path.GetDirectoryName(path), path);
@@ -345,9 +346,9 @@ internal sealed partial class MainForm
 
     static string EditNotice() => L.T("\r\n\r\nRebuilding can change compression and other archive metadata.");
 
-    void Extract(bool quick = false)
+    void Extract(bool quick = false, string[] shellPaths = null)
     {
-        string[] paths = TargetArchives();
+        string[] paths = shellPaths ?? TargetArchives();
         bool batch = paths.Length > 1;
         string target = batch ? directory : Path.Combine(OutputFolder(paths[0]), Path.GetFileName(Formats.Stem(paths[0])));
         var conflict = Conflict.Skip;
@@ -378,14 +379,15 @@ internal sealed partial class MainForm
                 new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix,
                     include: include, exclude: exclude, preserve: preserve)));
         }
-        if (!Inside) LoadDisk(directory, paths[0]);
+        if (!Inside && shellPaths == null) LoadDisk(directory, paths[0]);
         status.Text = $"{L.T("Extracted files")}   {count:N0}  •  {target}";
         if (display && Directory.Exists(target)) Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
     }
 
-    void Test()
+    void Test() => TestPaths(TargetArchives());
+
+    void TestPaths(string[] paths)
     {
-        var paths = TargetArchives();
         string[] selected = Inside ? KeysSelected : null;
         int count = 0;
         foreach (string path in paths)

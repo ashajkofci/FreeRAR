@@ -8,7 +8,7 @@ if ($setup.Count -ne 1) { throw 'Expected one Windows installer.' }
 $shared = Join-Path $env:ProgramFiles 'FreeRAR'
 $personal = Join-Path $env:LOCALAPPDATA 'Programs\FreeRAR'
 $uninstall = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR'
-$menu = 'Software\Classes\*\shell\FreeRAR'
+$menu = 'Software\Classes\*\shellex\ContextMenuHandlers\FreeRAR'
 $associations = 'Software\FreeRAR\Capabilities\FileAssociations'
 $start = Join-Path ([Environment]::GetFolderPath('CommonPrograms')) 'FreeRAR.lnk'
 $desktop = Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) 'FreeRAR.lnk'
@@ -28,12 +28,7 @@ function Confirm-ScopePath([string]$Path, [bool]$Present) {
 }
 
 # Use both real scopes simultaneously. An elevated runner exercises the approved child.
-Invoke-ScopeTestProcess $setup[0].FullName @('/S')
-Confirm-ScopePath "$personal\FreeRAR.exe" $true
-Confirm-ScopePath $userStart $true
-Confirm-ScopePath "HKCU:\$uninstall" $true
-Confirm-ScopePath "HKLM:\$uninstall.AllUsers" $false
-Invoke-ScopeTestProcess $setup[0].FullName @('/S', '/ALLUSERS=197')
+Invoke-ScopeTestProcess $setup[0].FullName @('/S', '/ALLUSERS=65733')
 foreach ($path in @("$shared\FreeRAR.exe", $start, $desktop, "HKLM:\$uninstall.AllUsers", "HKLM:\$menu")) {
     Confirm-ScopePath $path $true
 }
@@ -41,6 +36,12 @@ $types = Get-Item -LiteralPath "HKLM:\$associations"
 if (($types.GetValueNames() | Sort-Object) -join ',' -ne '.7z,.rar') { throw 'Machine extension selection changed.' }
 $command = (Get-Item -LiteralPath "HKLM:\Software\Classes\FreeRAR.rar\shell\open\command").GetValue('')
 if ($command -ne ('"' + $shared + '\FreeRAR.exe" "%1"')) { throw "Incorrect machine open command $command" }
+& "$PSScriptRoot\..\shell\bin\MenuTests.exe" --installed "$shared\FreeRAR.exe"
+if ($LASTEXITCODE) { throw 'Windows did not resolve the installed archive handler or Explorer menu.' }
+Invoke-ScopeTestProcess $setup[0].FullName @('/S')
+Confirm-ScopePath "$personal\FreeRAR.exe" $true
+Confirm-ScopePath $userStart $true
+Confirm-ScopePath "HKCU:\$uninstall" $true
 if ((Get-Item -LiteralPath "HKCU:\$associations").GetValueNames().Count -ne 6) { throw 'User registration changed.' }
 
 foreach ($dir in @($shared, $personal)) {
