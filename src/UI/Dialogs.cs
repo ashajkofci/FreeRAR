@@ -59,6 +59,15 @@ internal class Dialog : Form
         return result;
     }
 
+    public static string EditComment(Form owner, string text)
+    {
+        using var form = new Dialog("Archive comment", 510, 306);
+        var box = Put(form, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
+            AcceptsReturn = true, Text = text, MaxLength = 16000 }, 14, 14, 482, 236);
+        form.Footer();
+        return form.ShowDialog(owner) == DialogResult.OK ? box.Text : null;
+    }
+
     public static string Prompt(Form owner, string title, string label, string initial = "", bool password = false)
     {
         using var form = new Dialog(title, 430, 126);

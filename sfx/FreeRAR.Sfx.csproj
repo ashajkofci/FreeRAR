@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <UseWindowsForms>true</UseWindowsForms>
+    <ApplicationIcon>../src/FreeRAR.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="System.IO.Compression" />
+    <Compile Include="../src/Archive/Paths.cs" Link="Paths.cs"/>
+    <Compile Include="../src/Archive/Origin.cs" Link="Origin.cs"/>
+  </ItemGroup>
+</Project>

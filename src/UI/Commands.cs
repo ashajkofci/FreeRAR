@@ -36,6 +36,8 @@ internal sealed partial class MainForm
             if (Clipboard.ContainsFileDropList()) Add(Clipboard.GetFileDropList().Cast<string>().ToArray());
         });
         Command(file.DropDownItems, "Select &all", Keys.Control | Keys.A, () => SelectRows(true));
+        Command(file.DropDownItems, "Select group…", Keys.None, () => SelectMask(true)).ShortcutKeyDisplayString = "Num +";
+        Command(file.DropDownItems, "Deselect group…", Keys.None, () => SelectMask(false)).ShortcutKeyDisplayString = "Num -";
         Command(file.DropDownItems, "&Invert selection", Keys.None, () => SelectRows(false)).ShortcutKeyDisplayString = "Num *";
         file.DropDownItems.Add(new ToolStripSeparator());
         Command(file.DropDownItems, "E&xit", Keys.Alt | Keys.F4, Close);
@@ -63,7 +65,12 @@ internal sealed partial class MainForm
         ActionItem(commands, "View", "View file", Keys.Alt | Keys.V, () => Preview(First()));
         ActionItem(commands, "Delete", "Delete files…", Keys.Delete, Delete);
         ActionItem(commands, null, "Rename file…", Keys.F2, Rename);
+        Command(commands.DropDownItems, "Print file…", Keys.Control | Keys.I, Print);
         Command(commands.DropDownItems, "Extract without confirmation", Keys.Alt | Keys.W, () => Extract(true));
+        commands.DropDownItems.Add(new ToolStripSeparator());
+        Command(commands.DropDownItems, "Add archive comment…", Keys.Alt | Keys.M, () => Metadata("Comment"));
+        Command(commands.DropDownItems, "Protect archive from damage…", Keys.Alt | Keys.P, () => Metadata("Protect"));
+        Command(commands.DropDownItems, "Lock archive…", Keys.Alt | Keys.L, () => Metadata("Lock"));
         toolbar.Items.Add(new ToolStripSeparator());
         context.Items.Add(new ToolStripSeparator());
         ActionItem(tools, "Find", "Find files…", Keys.F3, Find);
@@ -71,8 +78,11 @@ internal sealed partial class MainForm
         ActionItem(tools, "Info", "Show information", Keys.Alt | Keys.I, Info);
         toolbar.Items.Add(new ToolStripSeparator());
         ActionItem(tools, "Repair", "Repair archive…", Keys.Alt | Keys.R, () => ConvertArchive(true));
+        Command(tools.DropDownItems, "Scan archive for viruses…", Keys.Alt | Keys.D, Scan);
+        Command(tools.DropDownItems, "Convert archive to SFX…", Keys.Alt | Keys.X, Sfx);
         Command(tools.DropDownItems, "Convert archives…", Keys.Alt | Keys.Q, () => ConvertArchive(false));
         Command(tools.DropDownItems, "Generate report…", Keys.Alt | Keys.G, Report);
+        Command(tools.DropDownItems, "Benchmark", Keys.Alt | Keys.B, Benchmark);
         Command(context.Items, "Refresh", Keys.None, RefreshView);
 
         Command(favorites.DropDownItems, "Add to favorites", Keys.Control | Keys.F, () =>
@@ -166,7 +176,9 @@ internal sealed partial class MainForm
             or Keys.Delete or Keys.Back)
             return false;
         if (keyData == Keys.Multiply && list.Focused) { SelectRows(false); return true; }
-        if (keyData == Keys.F4 || keyData == (Keys.Alt | Keys.L))
+        if (keyData == (Keys.Control | Keys.W)) { Close(); return true; }
+        if (list.Focused && keyData is Keys.Add or Keys.Subtract) { Guard(() => SelectMask(keyData == Keys.Add)); return true; }
+        if (keyData == Keys.F4)
         { address.Focus(); address.SelectAll(); return true; }
         return base.ProcessCmdKey(ref msg, keyData);
     }
@@ -314,7 +326,9 @@ internal sealed partial class MainForm
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    void Preview(Member m)
+    void Preview(Member m) => Dialog.ViewText(this, m.Name + "  –  FreeRAR Viewer (preview)", PreviewText(m));
+
+    string PreviewText(Member m)
     {
         if (m.Folder) throw new IOException("Select a file to view.");
         byte[] bytes;
@@ -332,6 +346,6 @@ internal sealed partial class MainForm
         if (body.IndexOf('\0') >= 0)
             body = string.Join("\r\n", Enumerable.Range(0, (Math.Min(bytes.Length, 16384) + 15) / 16)
                 .Select(i => $"{i*16:X8}   " + BitConverter.ToString(bytes, i*16, Math.Min(16,bytes.Length - i*16)).Replace('-', ' ')));
-        Dialog.ViewText(this, m.Name + "  –  FreeRAR Viewer (preview)", body);
+        return body;
     }
 }

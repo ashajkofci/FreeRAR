@@ -30,7 +30,12 @@ internal static class ArchiveEditor
                 if (info.Protected && rar.Recovery == 0) rar.Recovery = 3;
             }
         }
-        if (recoveryLog == null && reader.List(job).Any(m => m.Encrypted))
+        if (Formats.Suffix(path) == ".zip" && copyTo == null)
+        {
+            rar ??= new RarOptions();
+            rar.Comment ??= ArchiveActions.Comment(path, job, null);
+        }
+        if (reader.List(job).Any(m => m.Encrypted))
             throw new IOException("Editing an encrypted archive could remove protection. Extract it first.");
         string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(stage);

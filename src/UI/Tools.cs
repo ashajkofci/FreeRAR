@@ -82,13 +82,14 @@ internal sealed partial class MainForm
     void ConvertArchive(bool repair)
     {
         string path = TargetArchive();
+        if (repair && Formats.Suffix(path) == ".rar" && RepairRar(path)) return;
         string initial = Path.Combine(Path.GetDirectoryName(path),
             (repair ? "rebuilt." : "converted.") + Path.GetFileName(Formats.Stem(path)) + ".zip");
         if (repair && !Confirm("Recover readable entries into a new ZIP? This requires a readable file list. Damaged entries will be reported and skipped.")) return;
         using var save = new SaveFileDialog {
             Title = repair ? "Recover readable files" : "Convert archive",
             FileName = Path.GetFileName(initial), InitialDirectory = Path.GetDirectoryName(path),
-            Filter = repair ? "ZIP archive|*.zip" : "ZIP archive|*.zip|7Z archive|*.7z|TAR archive|*.tar|TAR.GZ archive|*.tar.gz|RAR (Store)|*.rar",
+            Filter = repair ? "ZIP archive|*.zip" : "ZIP archive|*.zip|7Z archive|*.7z|TAR archive|*.tar|TAR.GZ archive|*.tar.gz|RAR archive|*.rar",
             OverwritePrompt = false
         };
         string[] extensions = { ".zip", ".7z", ".tar", ".tar.gz", ".rar" };
@@ -112,7 +113,7 @@ internal sealed partial class MainForm
     {
         string search = Dialog.Prompt(this, "Find files", Inside ? "File name contains (entire archive)" : "File name contains (current folder)");
         if (string.IsNullOrEmpty(search)) return;
-        var results = (Inside ? members : rows).Where(m => m.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
+        var results = (Inside ? members : rows).Where(m => search.Contains("*") || search.Contains("?") ? Matches(m.Name, search) : m.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToArray();
         if (results.Length == 0) { MessageBox.Show(this, "No matches found.", "Find files"); return; }
         int index = Dialog.Choose(this, "Find files", results.Select(m => m.Key).ToArray(), "Go to");
         if (index < 0) return;
@@ -147,6 +148,12 @@ internal sealed partial class MainForm
             $"\r\nTotal file size     {entries.Sum(e => e.Size):N0} bytes";
         if (File.Exists(path)) details += $"\r\nSize on disk     {new FileInfo(path).Length:N0} bytes";
         if (entries.Any(e => e.Encrypted)) details += "\r\nContains encrypted entries";
+        if (File.Exists(path) && Formats.Suffix(path) == ".rar")
+        {
+            var info = WithPassword(() => Dialog.Run(this, "Reading metadata", j => RarEngine.Info(path, password, j)));
+            details += $"\r\nVolumes     {info.Volumes}\r\nSolid     {info.Solid}\r\nRecovery record     {info.Protected}\r\nLocked     {info.Locked}";
+            if (info.Comment.Length > 0) details += "\r\n\r\n" + info.Comment.Substring(0, Math.Min(500, info.Comment.Length));
+        }
         MessageBox.Show(this, details, "Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
@@ -168,7 +175,7 @@ internal sealed partial class MainForm
 
     void HelpTopics() => Dialog.ViewText(this, "FreeRAR help",
         """
-        FreeRAR 0.1    |    Quick start
+        FreeRAR 0.2    |    Quick start
 
         OPEN       Press Ctrl+O, drop an archive here or double-click a file.
                    Use Enter to go in, Backspace to go up and F4 to edit the path.
@@ -184,12 +191,16 @@ internal sealed partial class MainForm
 
         TEST       Alt+T reads the data and verifies available checksums.
         VIEW       Alt+V previews text (512 KiB) or binary data (16 KiB) as hex.
-        REPAIR     Alt+R saves readable files to a new ZIP. The index must be readable.
+        REPAIR     Alt+R uses recovery records or salvages readable files to ZIP.
 
         FORMATS    7Z and ZIP compress files and folders. TAR bundles them.
                    TAR.GZ adds compression. GZ accepts one file.
-                   RAR 5 Store is built in. RAR compression uses an optional local
-                   installation of Rar.exe. FreeRAR does not include it.
+                   RAR 5 compression is built in. Use Advanced to encrypt RAR or ZIP,
+                   hide RAR names, make solid archives and create split volumes.
+
+        TOOLS      Alt+P adds RAR recovery. Alt+L locks a RAR. Alt+M edits comments.
+                   Alt+X creates an interactive Windows self-extractor.
+                   Use Options > Windows integration to manage Explorer commands.
 
         EDITING    Editing rebuilds the archive in temporary storage. Metadata can
                    change. Use File > Save archive copy as before important edits.

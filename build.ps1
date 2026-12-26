@@ -20,7 +20,7 @@ try {
     $version = ([xml](Get-Content -LiteralPath 'Directory.Build.props' -Raw)).Project.PropertyGroup.Version
     $artifacts = New-Item -ItemType Directory -Path 'artifacts' -Force
     $zip = Join-Path $artifacts.FullName "FreeRAR-$version-windows.zip"
-    $files = @('FreeRAR.exe', 'FreeRAR.exe.config', 'freerar-engine.exe')
+    $files = @('FreeRAR.exe', 'FreeRAR.exe.config', 'freerar-engine.exe', 'FreeRAR.Sfx.exe')
     $locked = (Get-Content -LiteralPath 'src\packages.lock.json' -Raw | ConvertFrom-Json).dependencies.'.NETFramework,Version=v4.8'
     $files += $locked.PSObject.Properties.Name | ForEach-Object {
         if ($_ -eq 'SharpZipLib') { 'ICSharpCode.SharpZipLib.dll' } else { "$_.dll" }

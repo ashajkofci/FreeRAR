@@ -319,6 +319,42 @@ internal static class Program
                 }
                 finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
             });
+            Check("RAR comments, protection and lock", () =>
+            {
+                string path = Path.Combine(Root, "lock.rar");
+                ArchiveWriter.Create(path, new[] { Data }, Job, rar: new RarOptions { Comment = "First" });
+                var reader = new ArchiveReader(path);
+                Assert(reader.Info(Job).Comment == "First");
+                ArchiveEditor.Rewrite(reader, Job, rar: new RarOptions { Comment = "Revised" });
+                Assert(reader.Info(Job).Comment == "Revised");
+                ArchiveActions.Lock(path, Job);
+                Assert(reader.Info(Job).Locked && reader.Test(Job) == 5);
+                Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, remove: new[] { "My data/sample.txt" }));
+                if (external) External(@"C:\Program Files\7-Zip\7z.exe", $"t \"{path}\"");
+            });
+            Check("ZIP comment", () =>
+            {
+                string path = Path.Combine(Root, "note.zip");
+                ArchiveWriter.Create(path, new[] { Sample }, Job, rar: new RarOptions { Comment = "Zip note" });
+                Assert(ArchiveActions.Comment(path, Job, null) == "Zip note");
+                ArchiveEditor.Rewrite(new ArchiveReader(path), Job, rar: new RarOptions { Comment = "" });
+                Assert(string.IsNullOrEmpty(ArchiveActions.Comment(path, Job, null)));
+            });
+            Check("self-extractor has a valid ZIP payload", () =>
+            {
+                string sfx = Path.Combine(Root, "bundle.exe");
+                ArchiveActions.SelfExtracting(new ArchiveReader(Path.Combine(Root, "archive.rar")), sfx, Job);
+                using var zip = new ZipArchive(File.OpenRead(sfx), ZipArchiveMode.Read);
+                using var stream = zip.GetEntry("My data/sample.txt").Open();
+                using var text = new StreamReader(stream);
+                Assert(text.ReadToEnd() == File.ReadAllText(Sample));
+            });
+            Check("selection masks and benchmark", () =>
+            {
+                Assert(MainForm.Matches("docs.txt", "d?cs.T*") && MainForm.Matches("LICENSE", "*.*"));
+                Assert(!MainForm.Matches("file.docx", "*.doc"));
+                Assert(MainForm.Measure(Job).Contains(".rar"));
+            });
             Check("path validation", () =>
             {
                 foreach (string name in new[] { "../file", "/abs", "dir\\..\\escape", "LPT1.txt",

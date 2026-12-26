@@ -156,6 +156,43 @@ internal sealed class ArchiveReader(string path, string password = null)
         return count;
     }
 
+    public void CopyToZip(System.IO.Compression.ZipArchive zip, Job job)
+    {
+        Visit(job, true, (item, open) =>
+        {
+            job.Item(item.Key);
+            var entry = zip.CreateEntry(item.Key + (item.Folder ? "/" : ""));
+            if (item.Modified.HasValue && item.Modified.Value.Year is >= 1980 and <= 2107)
+                entry.LastWriteTime = item.Modified.Value;
+            if (item.Folder) return;
+            using var file = entry.Open();
+            CopyChecked(item, open, file, job);
+        });
+    }
+
+    public string Scan(Job job)
+    {
+        using var scanner = new Scanner();
+        int count = 0;
+        var results = new List<string>();
+        const int limit = 32 * 1024 * 1024;
+        Visit(job, true, (item, open) =>
+        {
+            if (item.Folder || item.Size == 0) return;
+            job.Item(item.Key);
+            if (item.Size > limit) { results.Add("Skipped over 32 MiB  •  " + item.Key); return; }
+            using var buffer = new MemoryStream((int)item.Size);
+            using var source = open();
+            var copied = job.Copy(source, buffer, item.Size + 1);
+            if (copied.size != item.Size) throw new InvalidDataException("Unexpected length: " + item.Key);
+            string result = scanner.Scan(item.Key, buffer.ToArray());
+            if (result != null) results.Add(result);
+            count++;
+        });
+        string header = $"Submitted {count} files to Windows AMSI. The provider controls detection and reporting.";
+        return header + "\r\n\r\n" + string.Join("\r\n", results);
+    }
+
     public byte[] Preview(string key, Job job)
     {
         using var buffer = new MemoryStream();
