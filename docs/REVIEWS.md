@@ -1,3 +1,31 @@
+# FreeRAR 0.3.4 review log
+
+The review covered the 0.3.3 extraction workflow and shared file replacement code. Tests used generated files on Windows 10 x64.
+
+## Round 1 · Password retries
+
+A ZIP with a plain entry followed by an encrypted entry replayed the first write on retry. In Rename mode this produced duplicate copies. FreeRAR now retains completed entries and earlier skip decisions during the single retry. Tests cover all four conflict modes, an incorrect session password, and password prompts for encrypted RAR, ZIP and 7Z. A file error mentioning `password.txt` no longer triggers a password prompt.
+
+## Round 2 · File manager and Explorer
+
+An existing file named `readme.txt` stopped batch extraction of `readme.txt.zip` because the suggested output directory was occupied. Explorer's menu could also show a different name from the directory it created. Both the managed and native regression checks failed before the fix and passed afterward. A portable background run with a ZIP and RAR sharing a stem preserved all three conflicting files and produced two separate folders with matching output hashes.
+
+## Round 3 · Concurrent edits
+
+An equal-length rewrite with the previous modification time could go undetected. Tests reproduced lost changes during overwrite confirmation and archive rebuild. FreeRAR now also compares [Windows change time](https://learn.microsoft.com/en-us/windows/win32/api/winbase/ns-winbase-file_basic_info) where available. Replacing the input ZIP while a password prompt was open also reproduced mixed output. A changed source now stops the retry and preserves previously completed files.
+
+These checks do not lock files. If the filesystem does not expose a usable change time, only size and modification time are available. A write between the final check and replacement is still possible.
+
+## Round 4 · RAR cancellation
+
+A paused extraction sometimes returned access denied when cancellation and cleanup both tried to stop the helper. The [Windows termination API](https://learn.microsoft.com/en-us/windows/win32/api/processthreadsapi/nf-processthreadsapi-terminateprocess) can return this error after a process exits. Only one caller now initiates termination. The repeated cancellation test failed before the correction and passed on two consecutive 100-run checks afterward. Each cancellation retained the previous file and removed the staged copy.
+
+## Round 5 · Verification
+
+Reviewed the final changes and regression tests, checked whitespace, and rebuilt with warnings treated as errors. All 63 local checks with `-Interop` passed, along with native Explorer tests. The release stress run verified 288 SHA-256 digests across RAR, ZIP, 7Z, TAR, TAR.GZ and GZ using 1, 2, 4 and 8 workers. Each group ran the same 24 independent jobs three times.
+
+All 19 runtime and documentation files matched between the build, portable ZIP, setup payload and isolated installation. The isolated uninstall completed and an unelevated machine installation request stopped before writing files. The binaries remain unsigned.
+
 # FreeRAR 0.3.3 review log
 
 ## Cycle 1 · Background extraction and collisions
