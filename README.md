@@ -1,8 +1,8 @@
-# FreeRAR 0.3.4
+# FreeRAR 0.3.5
 
 **Independent project.** FreeRAR has no affiliation with RARLAB or win.rar GmbH. WinRAR and RAR are third-party names used to describe compatibility. See the [project notice](NOTICE.md) and [third-party licenses](THIRD-PARTY-NOTICES.txt).
 
-FreeRAR is an MIT-licensed Windows archive manager. The application uses Windows Forms, a Rust worker linked to [bitplane/rars](https://github.com/bitplane/rars/tree/v0.13.6), SharpCompress and SharpZipLib. It runs locally without WinRAR, a browser engine, a system service or a separate 7-Zip installation.
+FreeRAR is an MIT-licensed Windows archive manager. The application uses Windows Forms, SharpCompress, SharpZipLib and a Rust helper with [bitplane/rars](https://github.com/bitplane/rars/tree/v0.13.6), [sevenz-rust2](https://docs.rs/sevenz-rust2/0.30.0/) and [flate2](https://docs.rs/flate2/1.1.11/). It runs locally without WinRAR, a browser engine, a system service or a separate 7-Zip installation.
 
 ## Download from GitHub
 
@@ -10,7 +10,7 @@ Open [Windows installers](https://github.com/ashajkofci/source/actions/workflows
 
 ## Install on Windows x64
 
-Run **FreeRAR-0.3.4-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
+Run **FreeRAR-0.3.5-setup.exe**, choose the installation scope, file types and Explorer options, then click **Install**. The executables are unsigned. Use Windows 10 or 11 x64 with .NET Framework 4.8 or 4.8.1.
 
 - **Just me** is the default. Leave **Install for all users** off to install under `%LOCALAPPDATA%\Programs\FreeRAR` without requesting administrator rights.
 - **Install for all users** puts FreeRAR in the 64-bit Program Files folder. Windows requests administrator approval when elevation is required. Declining returns you to setup with your choices intact. The Start menu shortcut, optional desktop shortcut, file handlers and Explorer menu are shared. Changes to shared integration and removal also require administrator rights.
@@ -61,6 +61,12 @@ Additional readers cover JAR, supported ZIPX methods, BZIP2, XZ, Lzip, Zstandard
 - **Protect and repair** — Alt+M changes a RAR or ZIP comment. Alt+P adds a RAR recovery record. Alt+L writes the RAR 5 edit-lock flag on eligible archives. This flag discourages changes and provides no confidentiality. Alt+R can use an existing recovery record or salvage readable entries to a separate ZIP.
 - **Tools** — Alt+X produces a self-extracting ZIP for Windows. It asks for a destination, skips existing files and never starts extracted programs. Alt+D requests a Windows AMSI scan of supported entries up to 32 MiB each. Alt+B benchmarks archive creation and verification. Alt+Q converts an archive and Alt+G exports a report.
 
+## Parallel processing
+
+FreeRAR automatically uses multiple cores for independent ZIP entries and large unencrypted ZIP members, LZMA2 blocks and RAR compression. Some 7Z archives now group small files into solid blocks of up to 2 MiB. Extracting one member may require decoding the preceding files in its block. For large ZIP members FreeRAR can spool one compressed member beside the destination. It keeps the streaming path for encrypted ZIPs and when local free space is limited.
+
+Extraction can overlap decoding with up to eight writers for new files of 64 KiB or less. Two windows hold up to 32 files each. Existing files, flattened output and recovery operations use the ordered path. The normal post-compression test remains enabled by default.
+
 ## Limits
 
 Editing rebuilds archives in temporary storage. It can change comments, timestamps, permissions, dictionary settings and other metadata. Use **File → Save archive copy as** before important edits. A protected RAR is rebuilt with a 3% record unless another positive percentage is selected. Split, encrypted and locked archives are restricted. Start a multipart set from its first file.
@@ -81,5 +87,13 @@ Use Windows x64, the .NET SDK (tested with 9.0.302), .NET Framework 4.8 Develope
 The first command downloads a pinned NSIS compiler into the ignored build directory and verifies both package hashes. Skip it if makensis.exe is on PATH or MAKENSIS is set. The build restores locked dependencies, compiles, tests, and writes Windows ZIP and setup EXE files under **artifacts**. Use **-PortableOnly** to skip NSIS. The optional **-Interop** suite uses local 7-Zip, UnRAR and Windows tar as independent test tools. The shipped programs do not require them.
 
 After a build, run `.\tests\bin\Release\net48\FreeRAR.Tests.exe --stress` to exercise 100 paused RAR cancellations and time independent extractions at 1, 2, 4 and 8 workers. Each of three runs per worker count extracts 24 files across six formats and verifies SHA-256 outside the timer. The test uses temporary storage. Files in a single selection still extract in order. Pause takes effect at the next processing checkpoint.
+
+To compare the local Release build with separately installed WinRAR and 7-Zip, use PowerShell 7 and a new scratch directory on a drive with several GiB free. This optional test uses synthetic data and can take a long time.
+
+```powershell
+.\tests\Compare.ps1 -WorkDir (Join-Path $env:TEMP ("FreeRAR-perf-" + [guid]::NewGuid())) -Runs 3 -SingleRunAboveSeconds 120
+```
+
+The script checks every output filename, size and SHA-256 digest outside the timer. It keeps reference archives and results.csv for comparisons. To test another build on the same inputs, reuse the directory with `-OnlyFreeRAR -Label Candidate` and point `-FreeRAR` at that build's FreeRAR.Tests.exe. The optional time threshold skips further repetitions of a case only after a verified run above that duration.
 
 The source includes a [feature comparison](FEATURES.md), project plan and review log under **docs**. FreeRAR's original code and artwork use the [MIT license](LICENSE). See [dependency notices](THIRD-PARTY-NOTICES.txt) for the separately licensed libraries, including Apache-2.0 for rars.

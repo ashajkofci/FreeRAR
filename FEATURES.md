@@ -1,4 +1,4 @@
-# FreeRAR 0.3.4 feature comparison
+# FreeRAR 0.3.5 feature comparison
 
 The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, extraction, settings, SFX, integration and the wizard. Public references include the [interface guide](https://techshelps.github.io/WinRAR/html/HELPInterfaceIntro.htm), [File](https://documentation.help/WinRAR/HELPFileMenu.htm), [Commands](https://documentation.help/WinRAR/HELPCommandsMenu.htm), [Tools](https://documentation.help/WinRAR/HELPToolsMenu.htm), [screenshots](https://www.win-rar.com/partners/affiliates/index.php?afid=500) and [product overview](https://www.win-rar.com/products-winrar.html).
 
@@ -16,6 +16,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 | RAR | Open-source rars worker, RAR 5 compression, encrypted headers and payloads, solid mode, optional BLAKE2sp and quick-open data, recovery records, split-volume creation and reading | Writes RAR 5 only. No separate REV generation, editing across split sets or guaranteed recovery of arbitrary damage. |
 | Add dialog | Multiple files and folders, method and dictionary choice, verification, named profiles, dated names, previous-version backups, comments and encryption | Rebuild-based edits can change metadata. No mirrored synchronization, individual file version chains or full NTFS permission backup. |
 | Extract dialog | Destination tree, create folders, replace/update/freshen, ask/skip/rename, flatten, filters, time preservation and Explorer display | Unsupported link types, duplicate names and unsafe Windows paths are rejected. |
+| Parallel processing | ZIP entry and large-file compression, LZMA2 blocks, RAR workspace scheduling, small-file output | The decoder still consumes solid streams in order. Overwrites and flattened output stay ordered. |
 | Background extraction | Start in the notification area or move a running extraction there. Restore, pause, continue or cancel from the tray. | Pause is cooperative. Progress shows bytes processed and a per-file bar when size is known. Separate processes can run concurrently. |
 | Explorer | Per-user or administrator-approved all-users setup, verified file associations and direct native commands for single and multiple selections | Send to is per-user only. Windows retains control over defaults. Windows 11 exposes the classic menu under Show more options. |
 | Self-extracting archives | Standalone interactive ZIP extractor with integrity verification | No embedded setup scripts, silent execution, custom logos or RAR-format SFX. |
