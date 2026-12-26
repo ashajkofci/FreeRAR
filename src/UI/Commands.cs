@@ -302,10 +302,9 @@ internal sealed partial class MainForm
             }
             if (merge) ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, inputs, editing ? prefix : "",
                 level: level, rar: options);
-            else ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
+            else path = ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
             return true;
         });
-        if (options.VolumeBytes != 0) path = RarEngine.FirstPart(path);
         if (options.Password != null) password = options.Password;
         if (editing || dialog.OpenAfter) OpenArchive(path, editing ? prefix : "");
         else LoadDisk(Path.GetDirectoryName(path), path);

@@ -89,17 +89,29 @@ internal static class RarEngine
         });
     }
 
-    public static string Create(string path, string[] inputs, int level, RarOptions options, Job job)
+    static string Write(string path, string[] inputs, int level, RarOptions options, Job job)
     {
         job.Item("Creating RAR archive…");
         return Run(job, new { operation = "create", path, inputs, level, options, password = options.Password });
     }
 
-    public static string FirstPart(string path) => Directory.GetFiles(Path.GetDirectoryName(path),
-        Path.GetFileName(Formats.Stem(path)) + ".part*.rar")
-        .First(file => System.Text.RegularExpressions.Regex.IsMatch(file, @"\.part0*1\.rar$", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+    // The worker may be killed during compression. Keep its internal scratch files
+    // inside a private directory that the parent owns and always removes.
+    public static void Create(string path, string[] inputs, int level, RarOptions options, Job job)
+    {
+        string stage = Path.Combine(Path.GetDirectoryName(path), ".FreeRAR-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(stage);
+        try
+        {
+            string output = Path.Combine(stage, "bundle.rar");
+            Write(output, inputs, level, options, job);
+            job.Check();
+            File.Move(output, path);
+        }
+        finally { Directory.Delete(stage, true); }
+    }
 
-    public static void Split(string path, string[] inputs, int level, RarOptions options, Job job)
+    public static string Split(string path, string[] inputs, int level, RarOptions options, Job job)
     {
         string directory = Path.GetDirectoryName(path);
         string stage = Path.Combine(directory, ".FreeRAR-" + Guid.NewGuid().ToString("N"));
@@ -107,12 +119,16 @@ internal static class RarEngine
         var moved = new List<string>();
         try
         {
-            string target = Path.Combine(stage, Path.GetFileName(path));
-            string first = Json().Deserialize<string[]>(Create(target, inputs, level, options, job)).First();
+            string target = Path.Combine(stage, "parts.rar");
+            string stem = Path.GetFileName(Formats.Stem(path));
+            if (Directory.EnumerateFiles(directory, stem + ".part*.rar").Any(file =>
+                System.Text.RegularExpressions.Regex.IsMatch(file, @"\.part[0-9]+\.rar$", System.Text.RegularExpressions.RegexOptions.IgnoreCase)))
+                throw new IOException("A volume set with this name already exists.");
+            var files = Json().Deserialize<string[]>(Write(target, inputs, level, options, job));
+            string first = files.First();
             job.Item("Verifying volumes…");
             Run(job, new { operation = "test", path = first, password = options.Password });
-            var files = Directory.GetFiles(stage, "*.rar");
-            var targets = files.Select(file => Paths.Target(directory, Path.GetFileName(file))).ToArray();
+            var targets = files.Select(file => Paths.Target(directory, stem + Path.GetFileName(file).Substring("parts".Length))).ToArray();
             if (targets.Any(File.Exists)) throw new IOException("Choose another name. A volume already exists.");
             job.Check();
             for (int i = 0; i < files.Length; i++)
@@ -120,10 +136,12 @@ internal static class RarEngine
                 File.Move(files[i], targets[i]);
                 moved.Add(targets[i]);
             }
+            return targets[0];
         }
         catch
         {
-            foreach (string file in moved) File.Move(file, Path.Combine(stage, Path.GetFileName(file)));
+            foreach (string file in moved)
+                File.Move(file, Path.Combine(stage, Guid.NewGuid().ToString("N")));
             throw;
         }
         finally { Directory.Delete(stage, true); }

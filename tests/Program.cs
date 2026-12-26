@@ -118,8 +118,7 @@ internal static class Program
             {
                 string path = Path.Combine(Root, "set.rar");
                 var opts = new RarOptions { VolumeBytes = 65536 };
-                ArchiveWriter.Create(path, new[] { Data }, Job, level: 0, rar: opts);
-                var first = RarEngine.FirstPart(path);
+                var first = ArchiveWriter.Create(path, new[] { Data }, Job, level: 0, rar: opts);
                 var reader = new ArchiveReader(first);
                 Assert(reader.Info(Job).Volumes > 1);
                 Assert(reader.Extract(path + ".out", Job) == 3);
@@ -392,6 +391,22 @@ internal static class Program
                 settings.Profiles[0].Dictionary = int.MaxValue;
                 settings.Export(file);
                 Reject<InvalidDataException>(() => Settings.Read(file));
+            });
+            Check("conflicting RAR part numbers", () =>
+            {
+                string other = Path.Combine(Root, "names.part001.rar");
+                File.WriteAllText(other, "keep");
+                Reject<IOException>(() => ArchiveWriter.Create(Path.Combine(Root, "names.rar"), new[] { Data },
+                    Job, level: 0, rar: new RarOptions { VolumeBytes = 65536 }));
+                Assert(File.ReadAllText(other) == "keep" && !File.Exists(Path.Combine(Root, "names.part01.rar")));
+            });
+            Check("RAR failure cleans native staging", () =>
+            {
+                var target = Path.Combine(Root, "cancelled.rar");
+                using var stop = new CancellationTokenSource();
+                var cancel = new Job(stop.Token, n => { if (n == "Creating RAR archive…") stop.Cancel(); });
+                Reject<OperationCanceledException>(() => ArchiveWriter.Create(target, new[] { Data }, cancel));
+                Assert(!File.Exists(target) && Directory.GetDirectories(Root, ".FreeRAR-*").Length == 0);
             });
             Check("path validation", () =>
             {

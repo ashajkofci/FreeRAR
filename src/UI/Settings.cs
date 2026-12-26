@@ -17,7 +17,7 @@ public sealed class CompressionProfile
 
 public sealed class Settings
 {
-    public string Format = ".7z";
+    public string Format = ".rar";
     public bool Hidden, ListView, HideToolbar, FolderTree, DarkList;
     public List<CompressionProfile> Profiles = new();
     public List<string> Favorites = new();

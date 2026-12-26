@@ -50,7 +50,7 @@ internal static class ArchiveWriter
                     yield return item;
     }
 
-    public static void Create(string destination, string[] sources, Job job, int level = 5,
+    public static string Create(string destination, string[] sources, Job job, int level = 5,
         bool replace = false, bool verify = true, RarOptions rar = null, byte[] zone = null)
     {
         string path = Path.GetFullPath(destination);
@@ -76,8 +76,7 @@ internal static class ArchiveWriter
         int rarLevel = level == 0 ? 0 : level < 5 ? 1 : level < 8 ? 3 : 5;
         if (suffix == ".rar" && rar.VolumeBytes > 0)
         {
-            RarEngine.Split(path, roots, rarLevel, rar, job);
-            return;
+            return RarEngine.Split(path, roots, rarLevel, rar, job);
         }
         Paths.Publish(path, replace, temp =>
         {
@@ -122,6 +121,7 @@ internal static class ArchiveWriter
             job.Check();
             Origin.Apply(temp, zone);
         });
+        return path;
     }
 
 }
