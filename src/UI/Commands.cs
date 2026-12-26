@@ -124,6 +124,25 @@ internal sealed partial class MainForm
             using var dialog = new IntegrationDialog();
             dialog.ShowDialog(this);
         });
+        var transfer = new ToolStripMenuItem("Import and export");
+        options.DropDownItems.Add(transfer);
+        Command(transfer.DropDownItems, "Export settings…", Keys.None, () => TransferSettings(false));
+        Command(transfer.DropDownItems, "Import settings…", Keys.None, () => { TransferSettings(true); RebuildFavorites(); });
+        Command(options.DropDownItems, "Folder tree", Keys.None, () =>
+        {
+            settings.FolderTree = !settings.FolderTree;
+            settings.Save();
+            Render(KeysSelected);
+        });
+        Command(options.DropDownItems, "Toggle dark file list", Keys.None, () =>
+        {
+            settings.DarkList = !settings.DarkList;
+            settings.Save();
+            Render(KeysSelected);
+        });
+        Command(options.DropDownItems, "View log…", Keys.Control | Keys.L, () =>
+            Dialog.ViewText(this, "Session log", string.Join(Environment.NewLine, log)));
+        Command(options.DropDownItems, "Clear log", Keys.None, () => log.Clear());
         Command(options.DropDownItems, "Refresh", Keys.F5, RefreshView);
         Command(options.DropDownItems, "File list", Keys.None, () =>
         {
@@ -237,7 +256,7 @@ internal sealed partial class MainForm
     void Add(string[] inputs = null, bool create = false)
     {
         bool editing = Inside && !create;
-        if (editing && !Formats.Supported(archive)) throw new IOException("Save a copy with a supported extension first.");
+        if (editing && !Formats.Writable(archive)) throw new IOException("Save a copy with a supported extension first.");
         if (editing && Formats.Suffix(archive) == ".gz")
             throw new IOException("GZ holds one file. Create a TAR.GZ archive to combine files.");
         if (inputs == null && !Inside) inputs = KeysSelected;
@@ -253,10 +272,13 @@ internal sealed partial class MainForm
             Path.Combine(parent, Path.GetFileNameWithoutExtension(inputs[0]))) : Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
         string initial = editing ? archive : stem + settings.Format;
         if (!editing && inputs.Any(f => Paths.Same(initial, f))) initial = stem + " (new)" + settings.Format;
-        using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing);
+        using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing, settings);
         if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        inputs = dialog.Sources;
         string path = editing ? archive : dialog.Destination;
+        if (dialog.Timestamp) path = Formats.Stem(path) + DateTime.Now.ToString("-yyyyMMdd-HHmmss") + Formats.Suffix(path);
         var options = dialog.Options;
+        bool backup = dialog.Backup;
         bool replace = File.Exists(path) && options.VolumeBytes == 0;
         bool merge = replace && dialog.Merge;
         if (editing && !replace) throw new IOException("The open archive no longer exists.");
@@ -267,6 +289,17 @@ internal sealed partial class MainForm
         bool verify = dialog.Verify;
         Dialog.Run(this, "Creating archive", job =>
         {
+            if (backup && replace)
+            {
+                string copy = Formats.Stem(path) + DateTime.Now.ToString("-yyyyMMdd-HHmmss") + Formats.Suffix(path);
+                if (File.Exists(copy)) copy = Paths.Unique(copy);
+                Paths.Publish(copy, false, temp =>
+                {
+                    using var source = new SourceFile(path, job);
+                    using (var file = File.Create(temp)) source.CopyTo(file);
+                    Origin.Apply(temp, Origin.Read(path));
+                });
+            }
             if (merge) ArchiveEditor.Rewrite(new ArchiveReader(path, password), job, inputs, editing ? prefix : "",
                 level: level, rar: options);
             else ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
@@ -288,7 +321,8 @@ internal sealed partial class MainForm
         string target = batch ? directory : Formats.Stem(paths[0]);
         var conflict = Conflict.Skip;
         var update = FreeRAR.Update.All;
-        bool display = false, flatten = false;
+        bool display = false, flatten = false, preserve = true;
+        string include = "*", exclude = "";
         if (!quick)
         {
             using var dialog = new ExtractDialog(target, batch);
@@ -298,6 +332,10 @@ internal sealed partial class MainForm
             update = dialog.UpdateMode;
             display = dialog.ShowFolder;
             flatten = dialog.Flatten;
+            include = dialog.Include;
+            exclude = dialog.Exclude;
+            preserve = dialog.Preserve;
+            if (dialog.Password.Length > 0) password = dialog.Password;
         }
         string[] selected = Inside ? KeysSelected : null;
         int count = 0;
@@ -306,7 +344,8 @@ internal sealed partial class MainForm
         {
             string path = paths[i], folder = folders[i];
             count += WithPassword(() => Dialog.Run(this, "Extracting files", job =>
-                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix)));
+                new ArchiveReader(path, password).Extract(folder, job, selected, conflict, AskReplace, update, flatten, prefix,
+                    include: include, exclude: exclude, preserve: preserve)));
         }
         if (!Inside) LoadDisk(directory, paths[0]);
         status.Text = $"Extracted {count:N0} files to {target}";

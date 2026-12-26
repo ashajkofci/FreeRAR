@@ -1,15 +1,25 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 using System.Xml.Serialization;
 
 namespace FreeRAR;
 
+public sealed class CompressionProfile
+{
+    public string Name, Format, Method;
+    public bool Solid, QuickOpen, StrongHash, Verify, Timestamp, Backup;
+    public int Recovery, Volumes, Dictionary;
+    public override string ToString() => Name;
+}
+
 public sealed class Settings
 {
     public string Format = ".7z";
-    public bool Hidden, ListView, HideToolbar;
+    public bool Hidden, ListView, HideToolbar, FolderTree, DarkList;
+    public List<CompressionProfile> Profiles = new();
     public List<string> Favorites = new();
     static string FileName => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "FreeRAR", "settings.xml");
@@ -19,17 +29,35 @@ public sealed class Settings
         if (!File.Exists(FileName)) return new Settings();
         try
         {
-            using var file = File.OpenRead(FileName);
-            return (Settings)new XmlSerializer(typeof(Settings)).Deserialize(file);
+            return Read(FileName);
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is InvalidOperationException or IOException or UnauthorizedAccessException or InvalidDataException)
         { return new Settings(); }
+    }
+
+    internal static Settings Read(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length > 1024 * 1024) throw new InvalidDataException("Settings file is too large.");
+        var value = (Settings)new XmlSerializer(typeof(Settings)).Deserialize(file);
+        if (value == null || !Formats.Extensions.Contains(value.Format) || value.Format == ".gz" ||
+            value.Favorites == null || value.Favorites.Any(string.IsNullOrWhiteSpace) ||
+            value.Profiles == null || value.Profiles.Any(p => p == null || !Formats.Extensions.Contains(p.Format) ||
+                p.Dictionary is < 0 or > 4 || p.Recovery is < 0 or > 100 || p.Volumes is < 0 or > 1048576 ||
+                string.IsNullOrWhiteSpace(p.Name) || string.IsNullOrWhiteSpace(p.Method)))
+            throw new InvalidDataException("Invalid FreeRAR settings.");
+        return value;
     }
 
     internal void Save()
     {
         Directory.CreateDirectory(Path.GetDirectoryName(FileName));
-        Paths.Publish(FileName, true, temp =>
+        Export(FileName);
+    }
+
+    internal void Export(string path)
+    {
+        Paths.Publish(path, true, temp =>
         {
             using var stream = File.Create(temp);
             new XmlSerializer(typeof(Settings)).Serialize(stream, this);

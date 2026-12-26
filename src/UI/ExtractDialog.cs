@@ -10,7 +10,12 @@ internal sealed class ExtractDialog : Dialog
 {
     readonly TextBox destination;
     readonly RadioButton[] conflict, update;
-    readonly CheckBox display, flatten;
+    readonly CheckBox display, flatten, preserve;
+    readonly TextBox include, exclude, password;
+    public string Include => include.Text;
+    public string Exclude => exclude.Text;
+    public string Password => password.Text;
+    public bool Preserve => preserve.Checked;
     readonly string directory;
     public string Destination => Paths.Resolve(directory, destination.Text);
     public Conflict Conflict => (Conflict)Array.FindIndex(conflict, r => r.Checked);
@@ -24,6 +29,16 @@ internal sealed class ExtractDialog : Dialog
         var tabs = Put(this, new TabControl(), 12, 12, 546, 390);
         var page = new TabPage("General") { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(page);
+        var advanced = new TabPage("Advanced") { UseVisualStyleBackColor = true };
+        tabs.TabPages.Add(advanced);
+        Caption(advanced, "Include files matching", 17, 20, 460);
+        include = Put(advanced, new TextBox { Text = "*" }, 17, 42, 498);
+        Caption(advanced, "Exclude files matching", 17, 82, 460);
+        exclude = Put(advanced, new TextBox(), 17, 104, 498);
+        Caption(advanced, "Use * and ? in file names. Separate patterns with a semicolon.", 17, 142, 502, 40);
+        preserve = Put(advanced, new CheckBox { Text = "Restore file modification times", Checked = true }, 17, 190, 494);
+        Caption(advanced, "Archive password (blank uses the session password)", 17, 245, 490);
+        password = Put(advanced, new TextBox { UseSystemPasswordChar = true }, 17, 268, 498);
         Caption(page, batch ? "Destination path (each archive gets its own subfolder)" : "Destination path (will be created if needed)", 14, 13, 505);
         destination = Put(page, new TextBox { Text = initial }, 15, 35, 410);
         ButtonAt(page, "Browse…", 434, 33, () =>

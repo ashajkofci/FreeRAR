@@ -10,7 +10,8 @@ namespace FreeRAR;
 
 internal static class Integration
 {
-    public static readonly string[] Extensions = { ".rar", ".7z", ".zip", ".tar", ".gz", ".tgz" };
+    public static readonly string[] Extensions = new[] { ".rar", ".7z", ".zip", ".tar", ".gz", ".tgz" }
+        .Concat(Formats.ReadOnly).ToArray();
     const string Classes = @"Software\Classes\";
     const string Capabilities = @"Software\FreeRAR\Capabilities";
     const string Registered = @"Software\RegisteredApplications";
@@ -135,16 +136,16 @@ internal static class Integration
 
 internal sealed class IntegrationDialog : Dialog
 {
-    public IntegrationDialog() : base("Windows integration", 458, 296)
+    public IntegrationDialog() : base("Windows integration", 458, 388)
     {
         var current = Integration.Current();
         Caption(this, "Offer FreeRAR for these file types", 18, 16, 415);
         var boxes = Integration.Extensions.Select((ext, i) => Put(this, new CheckBox {
-            Text = ext, Checked = current.Contains(ext) }, 20 + i % 3 * 141, 45 + i / 3 * 28, 126)).ToArray();
+            Text = ext, Checked = current.Contains(ext) }, 20 + i % 4 * 103, 45 + i / 4 * 28, 100)).ToArray();
         var shell = Put(this, new CheckBox { Text = "Show FreeRAR in the Explorer context menu",
-            Checked = Integration.ShellEnabled() }, 18, 117, 420);
-        var defaults = Put(this, new CheckBox { Text = "Open Windows Default apps after saving" }, 18, 150, 420);
-        Caption(this, "Windows confirms the default for each extension. On Windows 11, classic commands appear under Show more options.", 18, 192, 421, 55);
+            Checked = Integration.ShellEnabled() }, 18, 204, 420);
+        var defaults = Put(this, new CheckBox { Text = "Open Windows Default apps after saving" }, 18, 237, 420);
+        Caption(this, "Windows confirms the default for each extension. On Windows 11, classic commands appear under Show more options.", 18, 278, 421, 55);
         Footer("Save").Click += (_, _) =>
         {
             var selected = boxes.Where(b => b.Checked).Select(b => b.Text).ToArray();

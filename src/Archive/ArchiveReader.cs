@@ -81,6 +81,29 @@ internal sealed class ArchiveReader(string path, string password = null)
             ArchiveEncoding = new ArchiveEncoding { Default = Encoding.UTF8 } };
         using var input = new SourceFile(path, job);
         string suffix = Formats.Suffix(path);
+        if (suffix is ".tar.xz" or ".txz" or ".tar.bz2" or ".tbz2" or ".tar.zst" or ".tzst" or ".tar.lz" or ".tar.z" or ".arj" or ".arc" or ".ace")
+        {
+            using var reader = ReaderFactory.OpenReader(input, options);
+            while (reader.MoveToNextEntry()) Accept(reader.Entry, reader.Type, reader.OpenEntryStream);
+            return;
+        }
+        if (suffix is ".bz2" or ".xz" or ".zst" or ".lz" or ".z")
+        {
+            const SharpCompress.Compressors.CompressionMode mode = SharpCompress.Compressors.CompressionMode.Decompress;
+            using Stream decoded = suffix switch {
+                ".bz2" => SharpCompress.Compressors.BZip2.BZip2Stream.Create(input, mode, true),
+                ".xz" => new SharpCompress.Compressors.Xz.XZStream(input),
+                ".zst" => new SharpCompress.Compressors.ZStandard.DecompressionStream(input),
+                ".lz" => SharpCompress.Compressors.LZMA.LZipStream.Create(input, mode),
+                _ => new SharpCompress.Compressors.Lzw.LzwStream(input)
+            };
+            var item = new Member {
+                Key = Paths.Member(Path.GetFileNameWithoutExtension(path)), Packed = input.Length,
+                Size = readData ? -1 : job.Copy(decoded, Stream.Null).size
+            };
+            visit(item, () => decoded);
+            return;
+        }
         if (suffix == ".zip" && readData && password != null)
         {
             using var zip = new ICSharpCode.SharpZipLib.Zip.ZipFile(input) { Password = password };
@@ -139,7 +162,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         using var input = open();
         var data = job.Copy(input, output);
         long size = item.Gzip ? (uint)data.size : data.size; // GZip stores size modulo 2^32
-        if (size != item.Size || (item.Crc.HasValue && item.Crc != data.crc))
+        if ((item.Size >= 0 && size != item.Size) || (item.Crc.HasValue && item.Crc != data.crc))
             throw new InvalidDataException("Length or CRC mismatch: " + item.Key);
     }
 
@@ -180,7 +203,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         {
             if (item.Folder || item.Size == 0) return;
             job.Item(item.Key);
-            if (item.Size > limit) { results.Add("Skipped over 32 MiB  •  " + item.Key); return; }
+            if (item.Size < 0 || item.Size > limit) { results.Add("Skipped over 32 MiB  •  " + item.Key); return; }
             using var buffer = new MemoryStream((int)item.Size);
             using var source = open();
             var copied = job.Copy(source, buffer, item.Size + 1);
@@ -214,13 +237,19 @@ internal sealed class ArchiveReader(string path, string password = null)
     public int Extract(string destination, Job job, string[] selection = null,
         Conflict conflict = Conflict.Skip, Func<string, bool> ask = null,
         Update update = Update.All, bool flatten = false, string prefix = "",
-        List<string> recoveryLog = null)
+        List<string> recoveryLog = null, string include = "*", string exclude = "", bool preserve = true)
     {
         int count = 0;
+        string[] Patterns(string value) => value.Split(';').Select(m => m.Trim()).Where(m => m.Length > 0).ToArray();
+        var includes = Patterns(include);
+        var excludes = Patterns(exclude);
+        bool filtered = excludes.Length > 0 || (includes.Length > 0 && !includes.Contains("*"));
         byte[] zone = Origin.Read(path);
         Visit(job, true, (entry, open) =>
         {
             if (!Selected(entry.Key, selection)) return;
+            if (filtered && (entry.Folder || (includes.Length > 0 && !includes.Any(m => MainForm.Matches(entry.Name, m))) ||
+                excludes.Any(m => MainForm.Matches(entry.Name, m)))) return;
             string key = entry.Key;
             if (prefix.Length != 0)
             {
@@ -256,7 +285,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                         CopyChecked(entry, open, file, job);
                     job.Check();
                     Origin.Apply(temp, zone);
-                    if (entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
+                    if (preserve && entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
                 });
                 count++;
             }

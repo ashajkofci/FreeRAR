@@ -13,6 +13,7 @@ internal static class ArchiveEditor
         List<string> recoveryLog = null, int level = 5, RarOptions rar = null)
     {
         string path = reader.FileName;
+        if (copyTo == null && !Formats.Writable(path)) throw new IOException("This format is read-only. Convert it to edit.");
         var original = new FileInfo(path);
         long size = original.Length;
         var date = original.LastWriteTimeUtc;

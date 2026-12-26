@@ -181,6 +181,24 @@ internal static class Program
             });
             if (external)
             {
+                Check("independent XZ, BZIP2, TAR.XZ and JAR", () =>
+                {
+                    foreach (string ext in new[] { "xz", "bz2" })
+                    {
+                        string format = ext == "bz2" ? "bzip2" : "xz";
+                        External(@"C:\Program Files\7-Zip\7z.exe", $"a -t{format} sample.txt.{ext} \"My data/sample.txt\"");
+                        var reader = new ArchiveReader(Path.Combine(Root, "sample.txt." + ext));
+                        Assert(reader.List(Job).Single().Size == 150000 && reader.Test(Job) == 1);
+                        string dest = Path.Combine(Root, ext);
+                        reader.Extract(dest, Job);
+                        Assert(File.ReadAllBytes(Path.Combine(dest, "sample.txt")).SequenceEqual(File.ReadAllBytes(Sample)));
+                    }
+                    External(@"C:\Program Files\7-Zip\7z.exe", "a -txz foreign.tar.xz archive.tar");
+                    Assert(new ArchiveReader(Path.Combine(Root, "foreign.tar.xz")).Test(Job) == 5);
+                    string jar = Path.Combine(Root, "example.jar");
+                    File.Copy(Path.Combine(Root, "archive.zip"), jar);
+                    Assert(new ArchiveReader(jar).Test(Job) == 5);
+                });
                 Check("independent solid 7Z and password", () =>
                 {
                     External(@"C:\Program Files\7-Zip\7z.exe", "a -t7z -ms=on -psample -mhe=on locked.7z \"My data\"");
@@ -354,6 +372,26 @@ internal static class Program
                 Assert(MainForm.Matches("docs.txt", "d?cs.T*") && MainForm.Matches("LICENSE", "*.*"));
                 Assert(!MainForm.Matches("file.docx", "*.doc"));
                 Assert(MainForm.Measure(Job).Contains(".rar"));
+            });
+            Check("extract include and exclude masks", () =>
+            {
+                var reader = new ArchiveReader(Path.Combine(Root, "compressed.rar"));
+                var dest = Path.Combine(Root, "filtered");
+                Assert(reader.Extract(dest, Job, include: "*.txt;*.log", exclude: "s*") == 1);
+                Assert(File.ReadAllText(Path.Combine(dest, "My data", "élément 長.txt")) == "Hello");
+            });
+            Check("profile settings export and import", () =>
+            {
+                string file = Path.Combine(Root, "settings.xml");
+                var settings = new Settings { Format = ".rar", FolderTree = true };
+                settings.Profiles.Add(new CompressionProfile { Name = "Backup", Format = ".rar", Method = "Best", Recovery = 6 });
+                settings.Export(file);
+                var copy = Settings.Read(file);
+                Assert(copy.FolderTree && copy.Format == ".rar" && copy.Profiles.Single().Recovery == 6);
+                Assert(!File.ReadAllText(file).Contains("Password"));
+                settings.Profiles[0].Dictionary = int.MaxValue;
+                settings.Export(file);
+                Reject<InvalidDataException>(() => Settings.Read(file));
             });
             Check("path validation", () =>
             {

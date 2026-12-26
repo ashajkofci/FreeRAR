@@ -9,7 +9,9 @@ namespace FreeRAR;
 
 internal sealed partial class MainForm : Form
 {
-    readonly Settings settings = Settings.Load();
+    Settings settings = Settings.Load();
+    readonly List<string> log = new();
+    readonly TreeView tree = new() { Dock = DockStyle.Left, Width = 192, HideSelection = false, ShowLines = false };
     readonly ListView list = new() {
         Dock = DockStyle.Fill, View = View.Details, BorderStyle = BorderStyle.None, FullRowSelect = true,
         HideSelection = false, ShowItemToolTips = true, AllowColumnReorder = true, LabelWrap = false
@@ -97,7 +99,15 @@ internal sealed partial class MainForm : Form
         foreach (var drive in DriveInfo.GetDrives()) address.Items.Add(drive.Name);
         var bottom = new StatusStrip { Padding = new Padding(6,1,16,1) };
         bottom.Items.AddRange(new ToolStripItem[] { status, totals });
-        Controls.AddRange(new Control[] { list, bar, toolbar, menus, bottom });
+        Controls.AddRange(new Control[] { list, tree, bar, toolbar, menus, bottom });
+        tree.ImageList = icons;
+        tree.ImageIndex = tree.SelectedImageIndex = 1;
+        tree.BeforeExpand += (_, e) => Guard(() => ExpandNode(e.Node));
+        tree.AfterSelect += (_, e) =>
+        {
+            if (e.Action == TreeViewAction.Unknown || e.Node.Tag is not string path) return;
+            Guard(() => { if (Inside) ShowFolder(path); else LoadDisk(path); });
+        };
 
         DragEnter += (_, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
         DragDrop += (_, e) => Guard(() =>
@@ -127,6 +137,7 @@ internal sealed partial class MainForm : Form
         catch (OperationCanceledException) { status.Text = "Cancelled"; }
         catch (Exception e)
         {
+            log.Add($"{DateTime.Now:T}  {e.Message}");
             address.Text = LocationText;
             MessageBox.Show(this, e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
@@ -171,6 +182,7 @@ internal sealed partial class MainForm : Form
         directory = Path.GetDirectoryName(path);
         archive = path;
         members = entries;
+        log.Add($"{DateTime.Now:T}  Opened {path}");
         if (folder != "" && !members.Any(m => Paths.Within(m.Key, folder) && (m.Folder || !Paths.Same(m.Key, folder))))
             folder = "";
         ShowFolder(folder, select);
@@ -205,6 +217,10 @@ internal sealed partial class MainForm : Form
         address.Text = LocationText;
         Text = (Inside ? Path.GetFileName(archive) : directory) + "  –  FreeRAR";
         toolbar.Visible = !settings.HideToolbar;
+        tree.Visible = settings.FolderTree;
+        list.BackColor = tree.BackColor = settings.DarkList ? Color.FromArgb(34, 39, 48) : SystemColors.Window;
+        list.ForeColor = tree.ForeColor = settings.DarkList ? Color.WhiteSmoke : SystemColors.WindowText;
+        if (settings.FolderTree) PopulateTree();
         list.View = settings.ListView ? View.List : View.Details;
         object Value(Member m) => sort switch
         {

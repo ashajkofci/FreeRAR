@@ -104,10 +104,18 @@ internal static class Paths
 internal static class Formats
 {
     public static readonly string[] Extensions = { ".7z", ".zip", ".rar", ".tar", ".tar.gz", ".gz" };
-    public static string Suffix(string path) => path.EndsWith(".tar.gz", StringComparison.OrdinalIgnoreCase)
-        ? ".tar.gz" : Path.GetExtension(path).ToLowerInvariant();
-    public static bool Supported(string path) => Extensions.Contains(Suffix(path)) || Suffix(path) == ".tgz";
+    public static readonly string[] ReadOnly = {
+        ".jar", ".zipx", ".bz2", ".xz", ".lz", ".zst", ".z", ".tbz2", ".txz", ".tzst", ".arj", ".arc", ".ace"
+    };
+    public static string Suffix(string path)
+    {
+        string extension = Path.GetExtension(path).ToLowerInvariant();
+        return extension is ".gz" or ".bz2" or ".xz" or ".lz" or ".zst" or ".z" &&
+            path.EndsWith(".tar" + extension, StringComparison.OrdinalIgnoreCase) ? ".tar" + extension : extension;
+    }
+    public static bool Writable(string path) => Extensions.Contains(Suffix(path)) || Suffix(path) == ".tgz";
+    public static bool Supported(string path) => Writable(path) || ReadOnly.Contains(Path.GetExtension(path).ToLowerInvariant());
     public static string Stem(string path) => path.Substring(0, path.Length - Suffix(path).Length);
     public static string Change(string path, string suffix) => (Supported(path) ? Stem(path) : path) + suffix;
-    public static string Filter => "Archives|*.rar;*.7z;*.tar;*.gz;*.tgz;*.zip|All files|*.*";
+    public static string Filter => "Archives|*.rar;*.7z;*.tar;*.gz;*.tgz;*.zip;*" + string.Join(";*", ReadOnly) + "|All files|*.*";
 }

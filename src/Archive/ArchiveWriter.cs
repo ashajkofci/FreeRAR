@@ -55,7 +55,7 @@ internal static class ArchiveWriter
     {
         string path = Path.GetFullPath(destination);
         string suffix = Formats.Suffix(path);
-        if (!Formats.Supported(path)) throw new NotSupportedException("Unknown archive format.");
+        if (!Formats.Writable(path)) throw new NotSupportedException("Unknown archive format.");
         if (File.Exists(path) && !replace) throw new IOException("That archive already exists.");
         if (sources.Length == 0) throw new IOException("Select at least one file or folder.");
         if (suffix == ".gz" && (sources.Length != 1 || Directory.Exists(sources[0])))

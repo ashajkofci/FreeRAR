@@ -153,10 +153,13 @@ internal sealed class AddDialog : Dialog
     public bool Verify => verify.Checked;
     public bool OpenAfter => open.Checked;
     public RarOptions Options { get; private set; }
+    public bool Timestamp { get; private set; }
+    public bool Backup { get; private set; }
+    public string[] Sources { get; private set; }
     public int Level => method.Text.StartsWith("Fast") ? 1 : method.Text.StartsWith("Best") ? 9 :
         method.SelectedIndex == 0 && (suffix == ".rar" || suffix == ".tar") ? 0 : 5;
 
-    public AddDialog(string initial, string[] sources, bool canGzip, bool editing = false)
+    public AddDialog(string initial, string[] sources, bool canGzip, bool editing = false, Settings settings = null)
         : base("Archive name and parameters", 550, 389)
     {
         directory = Path.GetDirectoryName(Path.GetFullPath(initial));
@@ -192,12 +195,34 @@ internal sealed class AddDialog : Dialog
         Caption(comments, "Archive comment", 15, 14, 420);
         var note = Put(comments, new TextBox { Multiline = true, ScrollBars = ScrollBars.Vertical,
             AcceptsReturn = true, MaxLength = 16000 }, 15, 36, 484, 242);
-        var files = new TabPage("Files");
+        var profileTab = new TabPage("Profiles") { UseVisualStyleBackColor = true };
+        tabs.TabPages.Add(profileTab);
+        var backups = new TabPage("Backup") { UseVisualStyleBackColor = true };
+        tabs.TabPages.Add(backups);
+        var timestamp = Put(backups, new CheckBox { Text = "Append the date and time to the archive name", Enabled = !editing }, 17, 22, 480);
+        var backup = Put(backups, new CheckBox { Text = "Keep a dated copy before updating an existing archive" }, 17, 56, 480);
+        Caption(backups, "Backup copies are stored alongside the original. FreeRAR leaves all source files in place.", 18, 101, 455, 50);
+        var files = new TabPage("Files") { UseVisualStyleBackColor = true };
         tabs.TabPages.Add(files);
         tabs.TabPages.Add(comments);
-        var sourceList = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true };
+        var sourceList = Put(files, new ListBox { IntegralHeight = false, HorizontalScrollbar = true }, 15, 15, 485, 214);
         sourceList.Items.AddRange(sources);
-        files.Controls.Add(sourceList);
+        ButtonAt(files, "Add files…", 15, 243, () =>
+        {
+            using var pick = new OpenFileDialog { Multiselect = true };
+            if (pick.ShowDialog(this) == DialogResult.OK)
+                foreach (string f in pick.FileNames) if (!sourceList.Items.Contains(f)) sourceList.Items.Add(f);
+        });
+        ButtonAt(files, "Add folder…", 112, 243, () =>
+        {
+            using var pick = new FolderBrowserDialog();
+            if (pick.ShowDialog(this) == DialogResult.OK && !sourceList.Items.Contains(pick.SelectedPath))
+                sourceList.Items.Add(pick.SelectedPath);
+        });
+        ButtonAt(files, "Remove", 413, 243, () =>
+        {
+            if (sourceList.SelectedIndex >= 0) sourceList.Items.RemoveAt(sourceList.SelectedIndex);
+        });
 
         Caption(page, "Archive name", 15, 14, 470);
         name = Put(page, new TextBox { Text = initial, ReadOnly = editing }, 16, 36, 388);
@@ -257,10 +282,62 @@ internal sealed class AddDialog : Dialog
         }
         foreach (var f in formats) f.CheckedChanged += (_, _) => { if (f.Checked) SelectFormat(); };
         SelectFormat();
+        settings ??= new Settings();
+        var profiles = Put(profileTab, new ListBox { IntegralHeight = false }, 16, 15, 482, 168);
+        profiles.Items.AddRange(settings.Profiles.ToArray());
+        Caption(profileTab, "Profiles save compression, verification and backup options. Passwords, comments and source paths are excluded.", 18, 196, 476, 40);
+        ButtonAt(profileTab, "Save as…", 16, 245, () =>
+        {
+            string title = Prompt(this, "Save profile", "Profile name")?.Trim();
+            if (string.IsNullOrEmpty(title)) return;
+            var profile = new CompressionProfile {
+                Name = title, Format = suffix, Method = method.Text, Solid = solid.Checked, QuickOpen = quick.Checked,
+                StrongHash = hash.Checked, Verify = verify.Checked, Timestamp = timestamp.Checked, Backup = backup.Checked,
+                Recovery = (int)recovery.Value, Volumes = (int)volumes.Value, Dictionary = dictionary.SelectedIndex
+            };
+            settings.Profiles.Add(profile);
+            profiles.SelectedIndex = profiles.Items.Add(profile);
+            settings.Save();
+        });
+        ButtonAt(profileTab, "Apply", 114, 245, () =>
+        {
+            if (profiles.SelectedItem is not CompressionProfile p) return;
+            var button = formats[Array.IndexOf(Formats.Extensions, p.Format)];
+            if (!button.Enabled) { MessageBox.Show(this, "This profile cannot be used for this selection."); return; }
+            button.Checked = true;
+            if (method.Items.Contains(p.Method)) method.SelectedItem = p.Method;
+            solid.Checked = p.Solid;
+            quick.Checked = p.QuickOpen;
+            hash.Checked = p.StrongHash;
+            verify.Checked = editing || p.Verify;
+            timestamp.Checked = !editing && p.Timestamp;
+            backup.Checked = p.Backup;
+            recovery.Value = p.Recovery;
+            volumes.Value = editing ? 0 : p.Volumes;
+            dictionary.SelectedIndex = p.Dictionary;
+            tabs.SelectedTab = page;
+        });
+        ButtonAt(profileTab, "Remove", 410, 245, () =>
+        {
+            if (profiles.SelectedIndex < 0) return;
+            settings.Profiles.RemoveAt(profiles.SelectedIndex);
+            profiles.Items.RemoveAt(profiles.SelectedIndex);
+            settings.Save();
+        });
         var ok = Footer();
         FormClosing += (_, e) =>
         {
             if (DialogResult != DialogResult.OK) return;
+            Sources = sourceList.Items.Cast<string>().ToArray();
+            Timestamp = timestamp.Checked;
+            Backup = backup.Checked;
+            if (Sources.Length == 0 || (suffix == ".gz" && (Sources.Length != 1 || Directory.Exists(Sources[0]))))
+            {
+                tabs.SelectedTab = files;
+                MessageBox.Show(this, "Choose at least one source. GZ accepts a single file.");
+                e.Cancel = true;
+                return;
+            }
             bool useRar = suffix == ".rar";
             if (secret.Text != repeat.Text || (hide.Checked && hide.Enabled && secret.TextLength == 0) ||
                 (!protection.Enabled && secret.TextLength != 0))
