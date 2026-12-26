@@ -66,17 +66,17 @@ Function Options
     SendMessage $0 ${WM_SETFONT} $1 1
     ${NSD_CreateLabel} 0 19u 100% 12u "Offer FreeRAR for these file types"
     Pop $0
-    ${NSD_CreateCheckbox} 0 33u 48u 13u ".rar"
+    ${NSD_CreateCheckbox} 0 33u 41u 13u ".rar"
     Pop $Rar
-    ${NSD_CreateCheckbox} 44u 33u 44u 13u ".zip"
+    ${NSD_CreateCheckbox} 44u 33u 41u 13u ".zip"
     Pop $Zip
-    ${NSD_CreateCheckbox} 88u 33u 44u 13u ".7z"
+    ${NSD_CreateCheckbox} 88u 33u 41u 13u ".7z"
     Pop $Seven
-    ${NSD_CreateCheckbox} 132u 33u 44u 13u ".tar"
+    ${NSD_CreateCheckbox} 132u 33u 41u 13u ".tar"
     Pop $Tar
-    ${NSD_CreateCheckbox} 176u 33u 44u 13u ".gz"
+    ${NSD_CreateCheckbox} 176u 33u 41u 13u ".gz"
     Pop $Gzip
-    ${NSD_CreateCheckbox} 220u 33u 44u 13u ".tgz"
+    ${NSD_CreateCheckbox} 220u 33u 41u 13u ".tgz"
     Pop $Tgz
     ${NSD_Check} $Rar
     ${NSD_Check} $Zip
