@@ -12,8 +12,9 @@ internal static class Program
         Application.SetCompatibleTextRenderingDefault(false);
         try
         {
+            if (Integration.InstallerCommand(args)) return;
             L.Use(Settings.Load().Language);
-            if (!Integration.InstallerCommand(args)) Application.Run(new MainForm(args));
+            Application.Run(new MainForm(args));
         }
         catch (Exception e)
         {

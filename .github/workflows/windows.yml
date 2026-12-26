@@ -28,6 +28,8 @@ jobs:
           "MAKENSIS=$env:MAKENSIS" >> $env:GITHUB_ENV
       - name: Compile, test and build setup
         run: ./build.ps1
+      - name: Verify both installation scopes on a disposable runner
+        run: ./installer/Test-Scopes.ps1
       - name: Verify artifacts and compute checksums
         run: |
           $files = @(Get-ChildItem artifacts/FreeRAR-*-setup.exe,artifacts/FreeRAR-*-windows.zip)

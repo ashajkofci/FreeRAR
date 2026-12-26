@@ -162,6 +162,67 @@ internal static class Program
                     type.Checked = false;
                 Assert(page.Choices().Contains("Types=\r\n") && page.Choices().Contains("Defaults=0\r\n"));
             });
+            Check("all-users setup requires explicit selection and Windows elevation", () =>
+            {
+                using var page = new Installer::FreeRAR.InstallPage();
+                var toggle = (System.Windows.Forms.CheckBox)page.Controls.Find("AllUsers", true).Single();
+                Assert(!page.AllUsers && page.Choices().Contains("AllUsers=0"));
+                string installer = Path.Combine(Data, "FreeRAR setup.exe");
+                Reject<InvalidOperationException>(() => page.ElevationRequest(installer));
+                Assert(page.Approve(installer, _ => throw new Exception("Unexpected elevation")));
+                toggle.Checked = true;
+                var panel = page.Controls.OfType<System.Windows.Forms.Panel>().Single();
+                panel.Controls.OfType<System.Windows.Forms.CheckBox>().Single(c => c.Text == ".zip").Checked = false;
+                foreach (var lang in L.Languages)
+                {
+                    page.Localize(lang.Code);
+                    var request = page.ElevationRequest(installer);
+                    Assert(request.UseShellExecute && request.Verb == "runas" && request.FileName == installer);
+                    Assert(request.Arguments.StartsWith("/ALLUSERS=") && page.Choices().Contains("AllUsers=1"));
+                    var options = InstallOptions.Decode(int.Parse(request.Arguments.Substring("/ALLUSERS=".Length)));
+                    Assert(options.Language == lang.Code && options.Shell && options.Types.Length == 5);
+                    Assert(!options.Types.Contains(".zip") && !string.IsNullOrWhiteSpace(toggle.Text));
+                }
+                var before = page.Choices();
+                Assert(!page.Approve(installer, _ => throw new System.ComponentModel.Win32Exception(1223)));
+                Assert(before == page.Choices() && page.AllUsers);
+                Reject<IOException>(() => page.Approve(installer, _ => 1));
+                Assert(page.Approve(installer, _ => 0));
+                toggle.Checked = false;
+                Assert(!page.AllUsers && !page.Choices().Contains(".zip"));
+                Reject<ArgumentOutOfRangeException>(() => InstallOptions.Decode(-1));
+                Reject<ArgumentOutOfRangeException>(() => InstallOptions.Decode(23 << 8));
+                Assert(Integration.DefaultsUri(22631, true).EndsWith("registeredAppMachine=FreeRAR"));
+                Assert(Integration.DefaultsUri(22631, false).EndsWith("registeredAppUser=FreeRAR"));
+                Assert(Integration.DefaultsUri(19045, true) == "ms-settings:defaultapps");
+            });
+            Check("machine and user registrations can be removed independently", () =>
+            {
+                string path = @"Software\FreeRAR-Scope-Test-" + Guid.NewGuid().ToString("N");
+                try
+                {
+                    using var root = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(path);
+                    using var machine = root.CreateSubKey("Machine");
+                    using var user = root.CreateSubKey("User");
+                    const string caps = @"Software\FreeRAR\Capabilities\FileAssociations";
+                    const string menu = @"Software\Classes\*\shell\FreeRAR";
+                    Integration.Configure(user, Path.Combine(Data, "FreeRAR.exe"), new[] { ".zip" }, false);
+                    Integration.RegisterMachine(machine, 197); // RAR, 7Z, Explorer, desktop
+                    using var shared = machine.OpenSubKey(caps);
+                    Assert(shared.GetValueNames().Length == 2 && shared.GetValue(".rar") != null &&
+                        shared.GetValue(".7z") != null && shared.GetValue(".zip") == null);
+                    using var explorer = machine.OpenSubKey(menu);
+                    Assert(explorer != null && user.OpenSubKey(menu) == null);
+                    Integration.Configure(machine, "", Array.Empty<string>(), false);
+                    using var personal = user.OpenSubKey(caps);
+                    Assert(machine.OpenSubKey(caps) == null && personal.GetValue(".zip") != null);
+                }
+                finally
+                {
+                    Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(path, false);
+                    L.Use("en");
+                }
+            });
             Check("embedded translation catalog integrity", () =>
             {
                 var assembly = typeof(MainForm).Assembly;

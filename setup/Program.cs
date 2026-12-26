@@ -1,4 +1,6 @@
 using System;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
@@ -24,8 +26,12 @@ internal static class Program
         {
             L.Use(L.Auto);
             using var form = new InstallPage();
-            if (form.ShowDialog() != DialogResult.OK) return 1;
-            if (args.Length != 1) return 2;
+            if (args.Length != 2) return 2;
+            while (true)
+            {
+                if (form.ShowDialog() != DialogResult.OK) return 1;
+                if (form.Approve(args[1], RunInstaller)) break;
+            }
             using var output = new StreamWriter(new FileStream(args[0], FileMode.CreateNew, FileAccess.Write), Encoding.ASCII);
             output.Write(form.Choices());
             return 0;
@@ -36,6 +42,13 @@ internal static class Program
             return 2;
         }
     }
+
+    static int RunInstaller(ProcessStartInfo request)
+    {
+        using var child = Process.Start(request);
+        child.WaitForExit();
+        return child.ExitCode;
+    }
 }
 
 internal sealed class InstallPage : Form
@@ -44,14 +57,16 @@ internal sealed class InstallPage : Form
     internal static readonly Color Accent = Color.FromArgb(0, 116, 104);
     readonly ComboBox language = new() { Name = "Language", DropDownWidth = 375, MaxDropDownItems = 12 };
     readonly Toggle[] types;
-    readonly Toggle explorer, desktop, defaults;
-    readonly Label heading, caption, fileTypes, integration, note;
+    readonly Toggle everyone, explorer, desktop, defaults;
+    readonly Label heading, caption, fileTypes, integration, note, scopeHint;
+    readonly Bitmap shield;
     readonly Button all, cancel, install;
     readonly Panel content;
 
     public InstallPage()
     {
         Font = new Font("Segoe UI", 10);
+        using (var icon = new Icon(SystemIcons.Shield, 16, 16)) shield = icon.ToBitmap();
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
         AutoScaleDimensions = new SizeF(96, 96);
         AutoScaleMode = AutoScaleMode.Dpi;
@@ -59,15 +74,15 @@ internal sealed class InstallPage : Form
         FormBorderStyle = FormBorderStyle.FixedSingle;
         MaximizeBox = false;
         BackColor = Color.White;
-        ClientSize = new Size(766, 498);
+        ClientSize = new Size(766, 558);
 
-        content = new Panel { Bounds = new Rectangle(238, 0, 528, 498), BackColor = Color.White };
+        content = new Panel { Bounds = new Rectangle(238, 0, 528, 558), BackColor = Color.White };
         Controls.Add(content);
-        Controls.Add(new Cover { Bounds = new Rectangle(0, 0, 238, 498) });
+        Controls.Add(new Cover { Bounds = new Rectangle(0, 0, 238, 558) });
         content.Paint += (_, e) =>
         {
             using var pen = new Pen(Color.FromArgb(223, 233, 238));
-            int y = content.Height * 420 / 498;
+            int y = content.Height * 480 / 558;
             e.Graphics.DrawLine(pen, 0, y, content.Width, y);
         };
 
@@ -88,36 +103,76 @@ internal sealed class InstallPage : Form
         Put(language, 163, 78, 332, 30);
         L.Populate(language, L.Auto);
         language.SelectionChangeCommitted += (_, _) => Localize(L.Selection(language));
-        fileTypes = Title(11, 30, 130, 270, 30, true);
+        everyone = Put(new Toggle(false) { Name = "AllUsers" }, 32, 118, 464, 33);
+        scopeHint = Title(9, 30, 149, 465, 26);
+        fileTypes = Title(11, 30, 190, 270, 30, true);
         all = Put(new Button { FlatStyle = FlatStyle.Flat, ForeColor = Accent, Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleRight }, 305, 130, 195, 30);
+            Font = new Font("Segoe UI", 9), TextAlign = ContentAlignment.MiddleRight }, 305, 190, 195, 30);
         all.FlatAppearance.BorderSize = 0;
         all.FlatAppearance.MouseOverBackColor = Color.White;
-        types = new[] { ".rar", ".zip", ".7z", ".tar", ".gz", ".tgz" }.Select((ext, i) =>
-            Put(new Toggle(true) { Text = ext, Checked = true, AccessibleName = ext }, 32 + i * 78, 169, 71, 36)).ToArray();
+        types = InstallOptions.Extensions.Select((ext, i) =>
+            Put(new Toggle(true) { Text = ext, Checked = true, AccessibleName = ext }, 32 + i * 78, 229, 71, 36)).ToArray();
         foreach (var box in types) box.CheckedChanged += (_, _) => SelectionChanged();
         all.Click += (_, _) =>
         {
             bool select = types.Any(t => !t.Checked);
             foreach (var type in types) type.Checked = select;
         };
-        integration = Title(11, 30, 228, 465, 30, true);
-        explorer = Put(new Toggle(false) { Checked = true }, 32, 265, 464, 33);
-        desktop = Put(new Toggle(false), 32, 305, 464, 33);
-        defaults = Put(new Toggle(false) { Checked = true }, 32, 345, 464, 33);
-        note = Title(9, 30, 377, 465, 32);
+        integration = Title(11, 30, 288, 465, 30, true);
+        explorer = Put(new Toggle(false) { Checked = true }, 32, 325, 464, 33);
+        desktop = Put(new Toggle(false), 32, 365, 464, 33);
+        defaults = Put(new Toggle(false) { Checked = true }, 32, 405, 464, 33);
+        note = Title(9, 30, 437, 465, 32);
         defaults.CheckedChanged += (_, _) => SelectionChanged();
         cancel = Put(new Button { FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.Cancel,
-            BackColor = Color.White, ForeColor = Ink, Cursor = Cursors.Hand }, 194, 440, 119, 38);
+            BackColor = Color.White, ForeColor = Ink, Cursor = Cursors.Hand }, 194, 500, 119, 38);
         cancel.FlatAppearance.BorderColor = Color.FromArgb(195, 211, 218);
         install = Put(new Button { FlatStyle = FlatStyle.Flat, DialogResult = DialogResult.OK,
             BackColor = Accent, ForeColor = Color.White, Cursor = Cursors.Hand,
-            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 325, 440, 170, 38);
+            TextImageRelation = TextImageRelation.ImageBeforeText,
+            Font = new Font("Segoe UI", 10.5f, FontStyle.Bold) }, 325, 500, 170, 38);
         install.FlatAppearance.BorderSize = 0;
         install.FlatAppearance.MouseOverBackColor = Color.FromArgb(0, 93, 86);
         AcceptButton = install;
         CancelButton = cancel;
+        everyone.CheckedChanged += (_, _) => ScopeChanged();
+        Disposed += (_, _) => shield.Dispose();
         Localize(L.Auto);
+    }
+
+    internal bool AllUsers => everyone.Checked;
+
+    internal bool Approve(string setup, Func<ProcessStartInfo, int> launch)
+    {
+        if (!AllUsers) return true;
+        try
+        {
+            if (launch(ElevationRequest(setup)) != 0) throw new IOException(L.T("Installation failed"));
+            return true;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
+        {
+            // Windows cancelled elevation. Keep every choice for a retry.
+            DialogResult = DialogResult.None;
+            return false;
+        }
+    }
+
+    void ScopeChanged()
+    {
+        scopeHint.Text = L.T(AllUsers ? "Administrator approval required" : "Only your Windows account");
+        install.Image = AllUsers ? shield : null;
+    }
+
+    internal ProcessStartInfo ElevationRequest(string setup)
+    {
+        if (!AllUsers) throw new InvalidOperationException();
+        // Only a bounded numeric selection crosses the privilege boundary.
+        int options = InstallOptions.Encode(types.Select(t => t.Checked).ToArray(),
+            explorer.Checked, desktop.Checked, language.SelectedIndex);
+        return new ProcessStartInfo(setup, "/ALLUSERS=" + options.ToString(System.Globalization.CultureInfo.InvariantCulture)) {
+            UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory
+        };
     }
 
     void SelectionChanged()
@@ -134,6 +189,8 @@ internal sealed class InstallPage : Form
         language.AccessibleName = caption.Text = L.T("Language");
         language.Items[0] = L.WindowsLabel;
         language.SelectedIndex = 1 + Array.FindIndex(L.Languages, l => l.Code == choice);
+        everyone.Text = L.T("Install for all users");
+        ScopeChanged();
         fileTypes.Text = L.T("File types");
         integration.Text = L.T("Windows integration");
         explorer.Text = L.T("Add to File Explorer");
@@ -156,7 +213,7 @@ internal sealed class InstallPage : Form
     {
         string extensions = string.Join(",", types.Where(t => t.Checked).Select(t => t.Text));
         static int Flag(CheckBox box) => box.Enabled && box.Checked ? 1 : 0;
-        return $"[Options]\r\nTypes={extensions}\r\nShell={Flag(explorer)}\r\nShortcut={Flag(desktop)}\r\nDefaults={Flag(defaults)}\r\nLocale={L.Selection(language)}\r\n";
+        return $"[Options]\r\nTypes={extensions}\r\nShell={Flag(explorer)}\r\nShortcut={Flag(desktop)}\r\nDefaults={Flag(defaults)}\r\nLocale={L.Selection(language)}\r\nAllUsers={Flag(everyone)}\r\n";
     }
 }
 

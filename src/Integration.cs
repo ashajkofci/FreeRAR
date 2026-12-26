@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
@@ -10,12 +11,15 @@ namespace FreeRAR;
 
 internal static class Integration
 {
-    public static readonly string[] Extensions = new[] { ".rar", ".7z", ".zip", ".tar", ".gz", ".tgz" }
+    public static readonly string[] Extensions = InstallOptions.Extensions
         .Concat(Formats.ReadOnly).ToArray();
     const string Classes = @"Software\Classes\";
     const string Capabilities = @"Software\FreeRAR\Capabilities";
     const string Registered = @"Software\RegisteredApplications";
     const string Menu = @"\shell\FreeRAR";
+    internal static bool MachineInstall => Paths.Same(Application.StartupPath,
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "FreeRAR"));
+    static RegistryKey InstallRoot => MachineInstall ? Registry.LocalMachine : Registry.CurrentUser;
     static string ProgramId(string ext) => "FreeRAR" + ext;
 
     [DllImport("shell32.dll")]
@@ -96,11 +100,13 @@ internal static class Integration
                 Verb("097z", L.T("Compress to 7Z"), "7z");
             }
         }
-        if (root == Registry.CurrentUser) SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
+        if (root == Registry.CurrentUser || root == Registry.LocalMachine)
+            SHChangeNotify(0x08000000, 0, IntPtr.Zero, IntPtr.Zero);
     }
 
     public static void UpdateLabels()
     {
+        if (MachineInstall) return; // A personal language change cannot change other users' menus.
         // A portable copy must not take over an installed copy's shell registration.
         using var app = Registry.CurrentUser.OpenSubKey(Capabilities);
         using var shell = Registry.CurrentUser.OpenSubKey(Classes + @"*\shell\FreeRAR");
@@ -111,37 +117,86 @@ internal static class Integration
 
     public static string[] Current()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(Capabilities + @"\FileAssociations");
+        using var key = InstallRoot.OpenSubKey(Capabilities + @"\FileAssociations");
         return key?.GetValueNames().Intersect(Extensions).ToArray() ?? Array.Empty<string>();
     }
 
     public static bool ShellEnabled()
     {
-        using var key = Registry.CurrentUser.OpenSubKey(Classes + "*" + Menu);
+        using var key = InstallRoot.OpenSubKey(Classes + "*" + Menu);
         return key != null;
     }
+
+    internal static string DefaultsUri(int build, bool machine) =>
+        "ms-settings:defaultapps" + (build < 22000 ? "" :
+            machine ? "?registeredAppMachine=FreeRAR" : "?registeredAppUser=FreeRAR");
 
     public static void Defaults()
     {
         using var windows = Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
         int.TryParse(windows?.GetValue("CurrentBuildNumber") as string, out int build);
-        Process.Start(new ProcessStartInfo("ms-settings:defaultapps" +
-            (build >= 22000 ? "?registeredAppUser=FreeRAR" : "")) { UseShellExecute = true });
+        Process.Start(new ProcessStartInfo(DefaultsUri(build, MachineInstall)) { UseShellExecute = true });
+    }
+
+    static void SaveLanguage(string locale)
+    {
+        if (locale != L.Auto && !L.Languages.Any(lang => lang.Code == locale)) return;
+        var settings = Settings.Load();
+        settings.Language = locale;
+        settings.Save();
+        L.Use(locale);
+    }
+
+    internal static void RegisterMachine(RegistryKey root, int bits)
+    {
+        var options = InstallOptions.Decode(bits);
+        L.Use(options.Language);
+        Configure(root, Application.ExecutablePath, options.Types, options.Shell);
+    }
+
+    public static bool SaveIntegration(string[] selected, bool shell)
+    {
+        if (!MachineInstall)
+        {
+            Configure(Registry.CurrentUser, Application.ExecutablePath, selected, shell);
+            return true;
+        }
+        if (shell == ShellEnabled() && selected.SequenceEqual(Current(), StringComparer.OrdinalIgnoreCase)) return true;
+        string types = string.Join(",", selected);
+        try
+        {
+            using var child = Process.Start(new ProcessStartInfo(Application.ExecutablePath,
+                $"--configure-machine \"{types}\" {(shell ? 1 : 0)} {L.Code}") {
+                UseShellExecute = true, Verb = "runas", WorkingDirectory = Environment.SystemDirectory
+            });
+            child.WaitForExit();
+            return child.ExitCode == 0;
+        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223) { return false; }
     }
 
     public static bool InstallerCommand(string[] args)
     {
-        if (args.Length == 1 && args[0] == "--unregister")
+        if (args.Length == 2 && args[0] == "--register-machine" && MachineInstall)
+            RegisterMachine(Registry.LocalMachine, int.Parse(args[1], System.Globalization.CultureInfo.InvariantCulture));
+        else if (args.Length == 1 && args[0] == "--unregister-machine" && MachineInstall)
+            Configure(Registry.LocalMachine, Application.ExecutablePath, Array.Empty<string>(), false);
+        else if (args.Length == 4 && args[0] == "--configure-machine" && MachineInstall)
+        {
+            L.Use(args[3]);
+            Configure(Registry.LocalMachine, Application.ExecutablePath,
+                args[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), args[2] == "1");
+        }
+        else if (args.Length == 3 && args[0] == "--finish-machine" && MachineInstall)
+        {
+            SaveLanguage(args[2]);
+            if (args[1] == "1") Defaults();
+        }
+        else if (args.Length == 1 && args[0] == "--unregister")
             Configure(Registry.CurrentUser, Application.ExecutablePath, Array.Empty<string>(), false);
         else if (args.Length is 4 or 5 && args[0] == "--register")
         {
-            if (args.Length == 5 && (args[4] == L.Auto || L.Languages.Any(lang => lang.Code == args[4])))
-            {
-                var settings = Settings.Load();
-                settings.Language = args[4];
-                settings.Save();
-                L.Use(settings.Language);
-            }
+            if (args.Length == 5) SaveLanguage(args[4]);
             var types = args[1].Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries);
             Configure(Registry.CurrentUser, Application.ExecutablePath, types, args[2] == "1");
             if (args[3] == "1" && types.Length != 0) Defaults();
@@ -163,10 +218,15 @@ internal sealed class IntegrationDialog : Dialog
             Checked = Integration.ShellEnabled() }, 18, 204, 420);
         var defaults = Put(this, new CheckBox { Text = L.T("Open Windows Default apps after saving") }, 18, 237, 420);
         Caption(this, L.T("Windows confirms the default for each extension. On Windows 11, classic commands appear under Show more options."), 18, 278, 421, 55);
+        if (Integration.MachineInstall) Text += "  •  " + L.T("Administrator approval required");
         Footer(L.T("Save")).Click += (_, _) =>
         {
             var selected = boxes.Where(b => b.Checked).Select(b => b.Text).ToArray();
-            Integration.Configure(Registry.CurrentUser, Application.ExecutablePath, selected, shell.Checked);
+            if (!Integration.SaveIntegration(selected, shell.Checked))
+            {
+                DialogResult = DialogResult.None;
+                return;
+            }
             if (defaults.Checked && selected.Length > 0) Integration.Defaults();
         };
     }

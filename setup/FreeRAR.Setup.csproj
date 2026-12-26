@@ -7,6 +7,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FreeRAR.Tests" />
+    <Compile Include="../src/InstallOptions.cs" Link="InstallOptions.cs" />
     <Compile Include="../src/Localization.cs" Link="Localization.cs" />
     <EmbeddedResource Include="../languages/setup.tsv" LogicalName="FreeRAR.setup.tsv" />
   </ItemGroup>

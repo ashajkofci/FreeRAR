@@ -4,6 +4,7 @@ ManifestDPIAware true
 SetCompressor /SOLID lzma
 !include "LogicLib.nsh"
 !include "x64.nsh"
+!include "FileFunc.nsh"
 
 Name "FreeRAR"
 Caption "FreeRAR"
@@ -51,6 +52,33 @@ Var Shell
 Var Defaults
 Var Shortcut
 Var Locale
+Var Machine
+Var UninstallKey
+
+!define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR"
+
+; A machine install is a separate, elevated run of this same installer.
+; Its destination and command are fixed. Never read the user's INI here.
+Function MachineInstall
+    UserInfo::GetAccountType
+    Pop $1
+    ${If} $1 != "Admin"
+        SetErrorLevel 740
+        Quit
+    ${EndIf}
+    IntOp $1 $0 + 0
+    ${If} $0 != $1
+    ${OrIf} $1 < 0
+    ${OrIf} $1 > 5887
+        SetErrorLevel 87
+        Quit
+    ${EndIf}
+    StrCpy $Machine $1
+    IntOp $Shortcut $Machine & 128
+    SetShellVarContext all
+    StrCpy $INSTDIR "$PROGRAMFILES64\FreeRAR"
+    StrCpy $UninstallKey "${UNINSTALL}.AllUsers"
+FunctionEnd
 
 Function .onInit
     ${IfNot} ${RunningX64}
@@ -68,12 +96,23 @@ Function .onInit
     StrCpy $Shortcut 0
     StrCpy $Defaults 0
     StrCpy $Locale "auto"
+    StrCpy $Machine ""
+    StrCpy $UninstallKey "${UNINSTALL}"
+!ifndef VERIFY
+    ${GetParameters} $1
+    ClearErrors
+    ${GetOptions} $1 "/ALLUSERS=" $0
+    ${IfNot} ${Errors}
+        Call MachineInstall
+        Return
+    ${EndIf}
+!endif
     ${IfNot} ${Silent}
         InitPluginsDir
         SetOutPath "$PLUGINSDIR"
         File "..\setup\bin\Release\net48\FreeRAR.Welcome.exe"
         ClearErrors
-        ExecWait '"$PLUGINSDIR\FreeRAR.Welcome.exe" "$PLUGINSDIR\options.ini"' $0
+        ExecWait '"$PLUGINSDIR\FreeRAR.Welcome.exe" "$PLUGINSDIR\options.ini" "$EXEPATH"' $0
         ${If} ${Errors}
         ${OrIf} $0 != 0
             SetErrorLevel 1
@@ -88,6 +127,19 @@ Function .onInit
             SetErrorLevel 2
             Abort
         ${EndIf}
+        ReadINIStr $0 "$PLUGINSDIR\options.ini" "Options" "AllUsers"
+        ${If} $0 == 1
+            ; The approved child has already installed the shared files.
+            ; Only the initiating account gets preferences and Default apps.
+            SetOutPath "$PROGRAMFILES64\FreeRAR"
+            ClearErrors
+            ExecWait '"$PROGRAMFILES64\FreeRAR\FreeRAR.exe" --finish-machine $Defaults "$Locale"' $1
+            ${If} ${Errors}
+            ${OrIf} $1 != 0
+                SetErrorLevel 2
+            ${EndIf}
+            Quit
+        ${EndIf}
     ${EndIf}
 FunctionEnd
 
@@ -97,23 +149,32 @@ Section "FreeRAR"
     !include "..\artifacts\install-files.nsh"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 !ifndef VERIFY
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "DisplayName" "FreeRAR"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "DisplayVersion" "${VERSION}"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "Publisher" "FreeRAR contributors"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "DisplayIcon" "$INSTDIR\FreeRAR.exe"
-    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "UninstallString" '"$INSTDIR\Uninstall.exe"'
-    CreateShortcut "$SMPROGRAMS\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe"
-    ${If} $Shortcut == 1
-        CreateShortcut "$DESKTOP\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe"
-        WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "DesktopShortcut" 1
-    ${EndIf}
-    ${If} $Shell == 1
-        CreateShortcut "$SENDTO\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe" "--add"
+    ${If} $Machine != ""
+        WriteRegStr SHCTX "$UninstallKey" "DisplayName" "FreeRAR (All users)"
     ${Else}
-        Delete "$SENDTO\FreeRAR.lnk"
+        WriteRegStr SHCTX "$UninstallKey" "DisplayName" "FreeRAR"
+        ${If} $Shell == 1
+            CreateShortcut "$SENDTO\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe" "--add"
+        ${Else}
+            Delete "$SENDTO\FreeRAR.lnk"
+        ${EndIf}
+    ${EndIf}
+    WriteRegStr SHCTX "$UninstallKey" "DisplayVersion" "${VERSION}"
+    WriteRegStr SHCTX "$UninstallKey" "Publisher" "FreeRAR contributors"
+    WriteRegStr SHCTX "$UninstallKey" "InstallLocation" "$INSTDIR"
+    WriteRegStr SHCTX "$UninstallKey" "DisplayIcon" "$INSTDIR\FreeRAR.exe"
+    WriteRegStr SHCTX "$UninstallKey" "UninstallString" '"$INSTDIR\Uninstall.exe"'
+    CreateShortcut "$SMPROGRAMS\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe"
+    ${If} $Shortcut != 0
+        CreateShortcut "$DESKTOP\FreeRAR.lnk" "$INSTDIR\FreeRAR.exe"
+        WriteRegDWORD SHCTX "$UninstallKey" "DesktopShortcut" 1
     ${EndIf}
     ClearErrors
-    ExecWait '"$INSTDIR\FreeRAR.exe" --register "$Types" $Shell $Defaults "$Locale"' $0
+    ${If} $Machine != ""
+        ExecWait '"$INSTDIR\FreeRAR.exe" --register-machine $Machine' $0
+    ${Else}
+        ExecWait '"$INSTDIR\FreeRAR.exe" --register "$Types" $Shell $Defaults "$Locale"' $0
+    ${EndIf}
     ${If} ${Errors}
     ${OrIf} $0 != 0
         MessageBox MB_OK|MB_ICONEXCLAMATION "FreeRAR was copied. Open Options > Windows integration to finish registration."
@@ -122,17 +183,47 @@ Section "FreeRAR"
 !endif
 SectionEnd
 
-Section "Uninstall"
+Function un.onInit
     SetRegView 64
+    StrCpy $UninstallKey "${UNINSTALL}"
 !ifndef VERIFY
-    ExecWait '"$INSTDIR\FreeRAR.exe" --unregister' $0
-    ReadRegDWORD $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR" "DesktopShortcut"
+    ${If} $INSTDIR == "$PROGRAMFILES64\FreeRAR"
+        UserInfo::GetAccountType
+        Pop $0
+        ${If} $0 != "Admin"
+            ${GetParameters} $1
+            ${If} $1 == "/ELEVATED"
+                SetErrorLevel 740
+                Quit
+            ${EndIf}
+            SetOutPath "$SYSDIR"
+            ClearErrors
+            ExecShell "runas" "$PROGRAMFILES64\FreeRAR\Uninstall.exe" "/ELEVATED"
+            ${If} ${Errors}
+                SetErrorLevel 1
+            ${EndIf}
+            Quit
+        ${EndIf}
+        SetShellVarContext all
+        StrCpy $UninstallKey "${UNINSTALL}.AllUsers"
+    ${EndIf}
+!endif
+FunctionEnd
+
+Section "Uninstall"
+!ifndef VERIFY
+    ${If} $UninstallKey == "${UNINSTALL}.AllUsers"
+        ExecWait '"$INSTDIR\FreeRAR.exe" --unregister-machine' $0
+    ${Else}
+        ExecWait '"$INSTDIR\FreeRAR.exe" --unregister' $0
+        Delete "$SENDTO\FreeRAR.lnk"
+    ${EndIf}
+    ReadRegDWORD $0 SHCTX "$UninstallKey" "DesktopShortcut"
     ${If} $0 == 1
         Delete "$DESKTOP\FreeRAR.lnk"
     ${EndIf}
     Delete "$SMPROGRAMS\FreeRAR.lnk"
-    Delete "$SENDTO\FreeRAR.lnk"
-    DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR"
+    DeleteRegKey SHCTX "$UninstallKey"
 !endif
     !include "..\artifacts\remove-files.nsh"
     Delete "$INSTDIR\Uninstall.exe"

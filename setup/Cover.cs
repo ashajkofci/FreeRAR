@@ -24,7 +24,7 @@ internal sealed class Cover : Control
     {
         var g = e.Graphics;
         g.SmoothingMode = SmoothingMode.AntiAlias;
-        g.ScaleTransform(Width / 238f, Height / 498f);
+        g.ScaleTransform(Width / 238f, Height / 558f);
         static Color C(int color) => Color.FromArgb(255, Color.FromArgb(color));
         void Block(int x, int y, int w, int h, int r, int top, int bottom)
         {
@@ -48,10 +48,10 @@ internal sealed class Cover : Control
             using var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
             g.DrawString(text, f, brush, new RectangleF(15, y, 208, height), format);
         }
-        using var bg = new LinearGradientBrush(new Rectangle(0,0,240,500), C(0x092639), C(0x084f53), 68);
-        g.FillRectangle(bg, 0,0,239,500);
+        using var bg = new LinearGradientBrush(new Rectangle(0,0,240,560), C(0x092639), C(0x084f53), 68);
+        g.FillRectangle(bg, 0,0,239,560);
         using var glow = new GraphicsPath();
-        glow.AddEllipse(-64, 63, 366, 343);
+        glow.AddEllipse(-64, 93, 366, 343);
         using var halo = new PathGradientBrush(glow) {
             CenterColor = Color.FromArgb(135, 18, 216, 183), SurroundColors = new[] { Color.Transparent }
         };
@@ -60,11 +60,12 @@ internal sealed class Cover : Control
         for (int i = 0; i < 10; i++)
         {
             g.DrawBezier(lines, -10, 62+i*8, 104, 77+i*8, 139, -49+i*8, 250, -38+i*8);
-            g.DrawBezier(lines, -18, 381+i*8, 70, 318+i*8, 132, 485+i*8, 268, 352+i*8);
+            g.DrawBezier(lines, -18, 441+i*8, 70, 378+i*8, 132, 545+i*8, 268, 412+i*8);
         }
-        Label("FreeRAR", 34, 57, 52, 0xFFFFFF, true);
-        Label(L.T("Archive manager for Windows"), 14, 104, 49, 0xBDEDE5);
+        Label("FreeRAR", 34, 72, 52, 0xFFFFFF, true);
+        Label(L.T("Archive manager for Windows"), 14, 119, 49, 0xBDEDE5);
 
+        g.TranslateTransform(0, 30);
         var state = g.Save();
         g.TranslateTransform(119, 250);
         g.RotateTransform(-7);
@@ -93,6 +94,6 @@ internal sealed class Cover : Control
         Spark(192,164,5,0x94F5D7);
         Spark(201,283,10,0xFFFFFF);
         Spark(37,315,5,0x86EBCF);
-        Label("v" + typeof(Cover).Assembly.GetName().Version.ToString(3) + "    /    Windows x64", 13, 436, 37, 0xBDEDE5);
+        Label("v" + typeof(Cover).Assembly.GetName().Version.ToString(3) + "    /    Windows x64", 13, 466, 37, 0xBDEDE5);
     }
 }
