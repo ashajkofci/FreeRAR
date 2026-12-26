@@ -1,3 +1,18 @@
+# FreeRAR 0.3.1 review log
+
+## Cycle 1 · Installation scope and permission handling
+
+Reviewed scope selection, the Windows runas request, the cancellation path, installation destinations and registry ownership. The default current-user path requires no elevation. The elevated child accepts a numeric selection and uses a fixed Program Files destination. User preferences and the optional Default apps screen stay in the original process context. The shared uninstaller requests elevation if needed.
+
+Tightened validation of machine-only commands and avoided unnecessary write access to unrelated registrations. Extended the isolated installer build to execute the permission check. Running its machine request without elevation returned Windows error 740 before creating any files. The tests simulate consent, denial and child failure without asking for credentials.
+
+## Cycle 2 · Windows integration and release
+
+- Reviewed both shortcut locations, the uninstall keys and the account-specific settings behavior. Checked all 44 combinations of the two installer states and 22 UI locales at the test scale.
+- All 48 local checks passed with external interoperability enabled. The release compiled without warnings. Verified the 18 distribution files and the installer welcome page, removed the temporary installation and tested a RAR made by the portable build with 7-Zip.
+- The [branch run on GitHub](https://github.com/ashajkofci/source/actions/runs/52006228776/job/160797737797) installed for one account and all accounts on the same disposable Windows machine. It verified separate file type selections, shortcuts, Explorer registration and independent removal. The hosted runner is already elevated, so it cannot exercise the interactive Windows consent dialog.
+- No changes were made to the developer computer's actual default apps or Windows installation. Send to remains an account-specific shortcut in the personal installer.
+
 # FreeRAR 0.3.0 review log
 
 ## Cycle 1 · Locale coverage and dialog layout
