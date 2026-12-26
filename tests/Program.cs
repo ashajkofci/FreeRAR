@@ -85,6 +85,7 @@ internal static class Program
                 Check("mixed archive concurrency", () => ExtractionTests.Stress(Path.Combine(Root, "stress")));
                 return failed == 0 ? 0 : 1;
             }
+            Check("mixed ZIP password retry in all four conflict modes", () => ExtractionTests.PasswordRetry(Path.Combine(Root, "mixed")));
             foreach (var mode in new[] { Conflict.Skip, Conflict.Rename, Conflict.Ask })
                 Check("eight concurrent writers " + mode, () => ExtractionTests.Collision(Path.Combine(Root, mode.ToString()), mode));
             Check("late confirmation rechecks the competing file", () =>
@@ -299,6 +300,7 @@ internal static class Program
                     ArchiveWriter.Create(path, new[] { Data }, Job, rar: opts);
                     var reader = new ArchiveReader(path, opts.Password);
                     Assert(reader.Test(Job) == 5);
+                    Assert(new ArchiveReader(path).Extract(path + ".prompt", Job, requestPassword: () => opts.Password) == 3);
                     Assert(reader.Extract(path + ".out", Job) == 3);
                     Assert(File.ReadAllText(Path.Combine(path + ".out", "My data", "sample.txt")) == File.ReadAllText(Sample));
                     Reject<Exception>(() => new ArchiveReader(path, "incorrect").Test(Job));

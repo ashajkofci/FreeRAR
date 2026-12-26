@@ -234,10 +234,17 @@ internal sealed class ArchiveReader(string path, string password = null)
     static bool Selected(string key, string[] selection) =>
         selection == null || selection.Length == 0 || selection.Any(name => Paths.Within(key, name));
 
+    internal static bool NeedsPassword(Exception e) =>
+        e is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException ||
+        (e is ICSharpCode.SharpZipLib.Zip.ZipException && e.Message.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0) ||
+        (e is InvalidDataException && (e.Message.EndsWith("a password is required", StringComparison.OrdinalIgnoreCase) ||
+            e.Message.EndsWith("wrong password or corrupt encrypted data", StringComparison.OrdinalIgnoreCase)));
+
     public int Extract(string destination, Job job, string[] selection = null,
         Conflict conflict = Conflict.Skip, Func<string, bool> ask = null,
         Update update = Update.All, bool flatten = false, string prefix = "",
-        List<string> recoveryLog = null, string include = "*", string exclude = "", bool preserve = true)
+        List<string> recoveryLog = null, string include = "*", string exclude = "", bool preserve = true,
+        Func<string> requestPassword = null)
     {
         int count = 0;
         string[] Patterns(string value) => value.Split(';').Select(m => m.Trim()).Where(m => m.Length > 0).ToArray();
@@ -245,7 +252,7 @@ internal sealed class ArchiveReader(string path, string password = null)
         var excludes = Patterns(exclude);
         bool filtered = excludes.Length > 0 || (includes.Length > 0 && !includes.Contains("*"));
         byte[] zone = Origin.Read(path);
-        Visit(job, true, (entry, open) =>
+        void ExtractMember(Member entry, Func<Stream> open)
         {
             if (!Selected(entry.Key, selection)) return;
             if (filtered && (entry.Folder || (includes.Length > 0 && !includes.Any(m => MainForm.Matches(entry.Name, m))) ||
@@ -306,7 +313,33 @@ internal sealed class ArchiveReader(string path, string password = null)
             {
                 recoveryLog.Add(key);
             }
-        }, recoveryLog != null);
+        }
+
+        // A password can be required partway through a mixed archive. Reopen
+        // the reader once, retaining the earlier writes and skip decisions.
+        if (requestPassword == null) Visit(job, true, ExtractMember, recoveryLog != null);
+        else
+        {
+            var completed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                Visit(job, true, (entry, open) =>
+                {
+                    ExtractMember(entry, open);
+                    completed.Add(entry.Key);
+                }, recoveryLog != null);
+            }
+            catch (Exception e) when (NeedsPassword(e))
+            {
+                job.Check();
+                string retry = requestPassword() ?? throw new OperationCanceledException();
+                job.Check();
+                new ArchiveReader(path, retry).Visit(job, true, (entry, open) =>
+                {
+                    if (!completed.Contains(entry.Key)) ExtractMember(entry, open);
+                }, recoveryLog != null);
+            }
+        }
         return count;
     }
 }

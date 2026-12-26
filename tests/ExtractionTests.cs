@@ -74,6 +74,39 @@ internal static class ExtractionTests
         Require(files.All(p => Digest(p).SequenceEqual(hash)), "Partial output after collision.");
     }
 
+    public static void PasswordRetry(string root)
+    {
+        Directory.CreateDirectory(root);
+        string path = Path.Combine(root, "mixed.zip");
+        const string key = "sample-key";
+        using (var zip = new ICSharpCode.SharpZipLib.Zip.ZipOutputStream(File.Create(path)))
+        {
+            zip.PutNextEntry(new ICSharpCode.SharpZipLib.Zip.ZipEntry("open.txt"));
+            zip.WriteByte(33);
+            zip.CloseEntry();
+            zip.Password = key;
+            zip.PutNextEntry(new ICSharpCode.SharpZipLib.Zip.ZipEntry("protected.txt") { AESKeySize = 256 });
+            zip.WriteByte(34);
+            zip.CloseEntry();
+        }
+        foreach (var mode in new[] { Conflict.Ask, Conflict.Skip, Conflict.Rename, Conflict.Replace })
+        {
+            var dest = Directory.CreateDirectory(Path.Combine(root, mode.ToString())).FullName;
+            int prompts = 0, questions = 0;
+            var job = new Job();
+            int count = new ArchiveReader(path, mode == Conflict.Replace ? "old-password" : null)
+                .Extract(dest, job, conflict: mode, ask: _ => { questions++; return false; },
+                    requestPassword: () => { prompts++; return key; });
+            Require(prompts == 1 && questions == 0 && count == 2, "Replayed a decision in " + mode);
+            Require(job.Bytes == 2 && Directory.GetFiles(dest).Length == 2, "Rewrote a file in " + mode);
+            Require(File.ReadAllText(Path.Combine(dest, "open.txt")) == "!" &&
+                File.ReadAllText(Path.Combine(dest, "protected.txt")) == "\"", "Wrong output after retry.");
+        }
+        Require(!ArchiveReader.NeedsPassword(new IOException("Access denied: password.txt")) &&
+            !ArchiveReader.NeedsPassword(new InvalidDataException("Length or CRC mismatch: password.txt")),
+            "Filename was treated as a password error.");
+    }
+
     public static void CancelPaused(string root, string suffix)
     {
         var source = Fixture(root, 2 << 20);

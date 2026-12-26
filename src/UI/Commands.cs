@@ -273,13 +273,12 @@ internal sealed partial class MainForm
         return password != null;
     }
 
-    T WithPassword<T>(Func<T> operation, Func<bool> prompt = null)
+    T WithPassword<T>(Func<T> operation)
     {
         try { return operation(); }
-        catch (Exception e) when (e is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException ||
-            e.Message.IndexOf("password", StringComparison.OrdinalIgnoreCase) >= 0)
+        catch (Exception e) when (ArchiveReader.NeedsPassword(e))
         {
-            if (!(prompt?.Invoke() ?? SetPassword())) throw new OperationCanceledException();
+            if (!SetPassword()) throw new OperationCanceledException();
             return operation();
         }
     }
@@ -393,10 +392,10 @@ internal sealed partial class MainForm
                     for (int i = 0; i < paths.Length; i++)
                     {
                         job.Item(Path.GetFileName(paths[i]));
-                        total += WithPassword(() => new ArchiveReader(paths[i], password).Extract(
+                        total += new ArchiveReader(paths[i], password).Extract(
                             folders[i], job, selected, conflict, progress.AskReplace, update, flatten,
-                            selectedPrefix, include: include, exclude: exclude, preserve: preserve),
-                            () => progress.Ask(() => SetPassword(progress)));
+                            selectedPrefix, include: include, exclude: exclude, preserve: preserve,
+                            requestPassword: () => progress.Ask(() => SetPassword(progress) ? password : null));
                     }
                     return total;
                 }, background);
