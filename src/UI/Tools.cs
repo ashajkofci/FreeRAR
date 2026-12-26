@@ -30,6 +30,7 @@ internal sealed partial class MainForm
 
     void Delete()
     {
+        CheckNested();
         var keys = KeysSelected;
         if (keys.Length == 0) throw new IOException("Select the items to delete.");
         if (Inside)
@@ -56,6 +57,7 @@ internal sealed partial class MainForm
 
     void Rename()
     {
+        CheckNested();
         var item = First();
         string name = Dialog.Prompt(this, "Rename", "New name", item.Name);
         if (name == null || name == item.Name) return;
@@ -88,7 +90,7 @@ internal sealed partial class MainForm
         if (repair && !Confirm("Recover readable entries into a new ZIP? This requires a readable file list. Damaged entries will be reported and skipped.")) return;
         using var save = new SaveFileDialog {
             Title = repair ? "Recover readable files" : "Convert archive",
-            FileName = Path.GetFileName(initial), InitialDirectory = Path.GetDirectoryName(path),
+            FileName = Path.GetFileName(initial), InitialDirectory = OutputFolder(path),
             Filter = repair ? "ZIP archive|*.zip" : "ZIP archive|*.zip|7Z archive|*.7z|TAR archive|*.tar|TAR.GZ archive|*.tar.gz|RAR archive|*.rar",
             OverwritePrompt = false
         };

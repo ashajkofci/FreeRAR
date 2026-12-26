@@ -2,7 +2,7 @@
 use rars::{ArchiveReadOptions, ArchiveReader, ArchiveVersion, Builder, WriterResources};
 use serde_json::{json, Value};
 use std::error::Error;
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::Path;
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
@@ -163,7 +163,19 @@ fn read(request: &Value, op: &str, path: &Path, password: Option<&[u8]>) -> Resu
 }
 
 fn run() -> Result<()> {
-    let request: Value = serde_json::from_reader(io::stdin().lock())?;
+    // .NET Framework may prepend its console encoding's preamble when it
+    // initializes a redirected stdin writer. The request body is always UTF-8.
+    let mut input = Vec::new();
+    io::stdin()
+        .lock()
+        .take(16 * 1024 * 1024 + 8)
+        .read_to_end(&mut input)?;
+    let body = input
+        .strip_prefix(b"\xef\xbb\xbf")
+        .or_else(|| input.strip_prefix(b"\xff\xfe"))
+        .or_else(|| input.strip_prefix(b"\xfe\xff"))
+        .unwrap_or(&input);
+    let request: Value = serde_json::from_slice(body)?;
     let op = request["operation"].as_str().ok_or("Missing operation")?;
     let path = Path::new(request["path"].as_str().ok_or("Missing path")?);
     let password = request["password"]

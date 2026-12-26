@@ -44,12 +44,12 @@ internal sealed partial class MainForm
 
         var context = new ContextMenuStrip();
         list.ContextMenuStrip = context;
-        void ActionItem(ToolStripMenuItem parent, string label, string text, Keys keys, Action action)
+        ToolStripButton ActionItem(ToolStripMenuItem parent, string label, string text, Keys keys, Action action)
         {
             Command(parent.DropDownItems, text, keys, action);
             var copy = Command(context.Items, text, Keys.None, action);
             if (keys != Keys.None) copy.ShortcutKeyDisplayString = new KeysConverter().ConvertToString(keys);
-            if (label == null) return;
+            if (label == null) return null;
             var button = new ToolStripButton(label, Artwork.Draw(label, toolbar.ImageScalingSize.Width),
                 (_, _) => Guard(action)) {
                 DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
@@ -57,7 +57,8 @@ internal sealed partial class MainForm
                 AutoSize = false, Width = width, Height = toolbar.ImageScalingSize.Height + Font.Height + 10,
                 ToolTipText = text + (keys == Keys.None ? "" : "  (" + copy.ShortcutKeyDisplayString + ")")
             };
-            toolbar.Items.Add(button);
+            if (parent == commands) toolbar.Items.Add(button);
+            return button;
         }
         ActionItem(commands, "Add", "Add files to archive…", Keys.Alt | Keys.A, () => Add());
         ActionItem(commands, "Extract To", "Extract to the specified folder…", Keys.Alt | Keys.E, () => Extract());
@@ -73,20 +74,21 @@ internal sealed partial class MainForm
         Command(commands.DropDownItems, "Lock archive…", Keys.Alt | Keys.L, () => Metadata("Lock"));
         toolbar.Items.Add(new ToolStripSeparator());
         context.Items.Add(new ToolStripSeparator());
-        ActionItem(tools, "Find", "Find files…", Keys.F3, Find);
-        ActionItem(tools, "Wizard", "Wizard…", Keys.None, Wizard);
-        ActionItem(tools, "Info", "Show information", Keys.Alt | Keys.I, Info);
-        toolbar.Items.Add(new ToolStripSeparator());
-        ActionItem(tools, "Repair", "Repair archive…", Keys.Alt | Keys.R, () => ConvertArchive(true));
+        var wizard = ActionItem(tools, "Wizard", "Wizard…", Keys.None, Wizard);
         Command(tools.DropDownItems, "Scan archive for viruses…", Keys.Alt | Keys.D, Scan);
-        Command(tools.DropDownItems, "Convert archive to SFX…", Keys.Alt | Keys.X, Sfx);
         Command(tools.DropDownItems, "Convert archives…", Keys.Alt | Keys.Q, () => ConvertArchive(false));
+        var repair = ActionItem(tools, "Repair", "Repair archive…", Keys.Alt | Keys.R, () => ConvertArchive(true));
+        Command(tools.DropDownItems, "Convert archive to SFX…", Keys.Alt | Keys.X, Sfx);
+        var find = ActionItem(tools, "Find", "Find files…", Keys.F3, Find);
+        var info = ActionItem(tools, "Info", "Show information", Keys.Alt | Keys.I, Info);
+        toolbar.Items.AddRange(new ToolStripItem[] { find, wizard, info, new ToolStripSeparator(), repair });
         Command(tools.DropDownItems, "Generate report…", Keys.Alt | Keys.G, Report);
         Command(tools.DropDownItems, "Benchmark", Keys.Alt | Keys.B, Benchmark);
         Command(context.Items, "Refresh", Keys.None, RefreshView);
 
         Command(favorites.DropDownItems, "Add to favorites", Keys.Control | Keys.F, () =>
         {
+            CheckNested();
             if (!settings.Favorites.Contains(LocationText, StringComparer.OrdinalIgnoreCase))
             { settings.Favorites.Add(LocationText); settings.Save(); RebuildFavorites(); }
             status.Text = "Saved to Favorites";
@@ -256,6 +258,7 @@ internal sealed partial class MainForm
     void Add(string[] inputs = null, bool create = false)
     {
         bool editing = Inside && !create;
+        if (editing) CheckNested();
         if (editing && !Formats.Writable(archive)) throw new IOException("Save a copy with a supported extension first.");
         if (editing && Formats.Suffix(archive) == ".gz")
             throw new IOException("GZ holds one file. Create a TAR.GZ archive to combine files.");
@@ -317,7 +320,7 @@ internal sealed partial class MainForm
     {
         string[] paths = TargetArchives();
         bool batch = paths.Length > 1;
-        string target = batch ? directory : Formats.Stem(paths[0]);
+        string target = batch ? directory : Path.Combine(OutputFolder(paths[0]), Path.GetFileName(Formats.Stem(paths[0])));
         var conflict = Conflict.Skip;
         var update = FreeRAR.Update.All;
         bool display = false, flatten = false, preserve = true;

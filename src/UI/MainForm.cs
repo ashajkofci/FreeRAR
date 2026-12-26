@@ -34,8 +34,18 @@ internal sealed partial class MainForm : Form
     Member[] Selection => list.SelectedItems.Cast<ListViewItem>().Select(i => i.Tag).OfType<Member>().ToArray();
     string[] KeysSelected => Selection.Select(i => i.Key).ToArray();
 
-    public MainForm(string[] args)
+    readonly string nestedPath, outerFolder;
+    bool Nested => nestedPath != null && Paths.Same(nestedPath, archive);
+    string OutputFolder(string path) => Nested ? outerFolder : Path.GetDirectoryName(path);
+    void CheckNested()
     {
+        if (Nested) throw new IOException("This nested archive is temporary. Use Save archive copy as to keep an editable copy.");
+    }
+
+    public MainForm(string[] args, string parentFolder = null)
+    {
+        outerFolder = parentFolder;
+        if (parentFolder != null) nestedPath = args[0];
         Text = "FreeRAR";
         Font = SystemFonts.MessageBoxFont;
         Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
@@ -179,8 +189,8 @@ internal sealed partial class MainForm : Form
     void OpenArchive(string path, string folder = "", string select = null)
     {
         var entries = WithPassword(() => Dialog.Run(this, "Reading archive", new ArchiveReader(path, password).List));
-        directory = Path.GetDirectoryName(path);
         archive = path;
+        directory = OutputFolder(path);
         members = entries;
         log.Add($"{DateTime.Now:T}  Opened {path}");
         if (folder != "" && !members.Any(m => Paths.Within(m.Key, folder) && (m.Folder || !Paths.Same(m.Key, folder))))
@@ -215,7 +225,7 @@ internal sealed partial class MainForm : Form
     void Render(string[] selected)
     {
         address.Text = LocationText;
-        Text = (Inside ? Path.GetFileName(archive) : directory) + "  –  FreeRAR";
+        Text = (Inside ? Path.GetFileName(archive) : directory) + (Nested ? " (nested, read-only)" : "") + "  –  FreeRAR";
         toolbar.Visible = !settings.HideToolbar;
         tree.Visible = settings.FolderTree;
         list.BackColor = tree.BackColor = settings.DarkList ? Color.FromArgb(34, 39, 48) : SystemColors.Window;
@@ -284,13 +294,38 @@ internal sealed partial class MainForm : Form
             if (Inside) ShowFolder(m.Key);
             else LoadDisk(m.Key);
         }
-        else if (!Inside && Formats.Supported(m.Key)) OpenArchive(m.Key);
+        else if (Formats.Supported(m.Key))
+        {
+            if (Inside) OpenNested(m);
+            else OpenArchive(m.Key);
+        }
         else Preview(m);
+    }
+
+    void OpenNested(Member item)
+    {
+        string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-view-" + Guid.NewGuid().ToString("N"));
+        string file = Paths.Target(stage, item.Name);
+        Directory.CreateDirectory(stage);
+        try
+        {
+            int count = WithPassword(() => Dialog.Run(this, "Opening nested archive", job =>
+                new ArchiveReader(archive, password).Extract(stage, job, new[] { item.Key }, flatten: true)));
+            if (count != 1) throw new IOException("Could not open this archive.");
+            using var child = new MainForm(new[] { file }, directory);
+            child.ShowDialog(this);
+        }
+        finally
+        {
+            File.Delete(file);
+            if (!Directory.EnumerateFileSystemEntries(stage).Any()) Directory.Delete(stage);
+        }
     }
 
     void Up()
     {
         if (Inside && prefix != "") ShowFolder(Paths.Parent(prefix), prefix);
+        else if (Nested) Close();
         else if (Inside) LoadDisk(directory, archive);
         else if (Directory.GetParent(directory) is DirectoryInfo parent) LoadDisk(parent.FullName, directory);
     }

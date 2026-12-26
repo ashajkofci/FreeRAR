@@ -37,6 +37,7 @@ internal sealed partial class MainForm
 
     void Metadata(string command)
     {
+        CheckNested();
         string path = TargetArchive();
         string suffix = Formats.Suffix(path);
         if (suffix != ".rar" && (command != "Comment" || suffix != ".zip"))
@@ -83,7 +84,7 @@ internal sealed partial class MainForm
     {
         string path = TargetArchive();
         using var save = new SaveFileDialog { Title = "Create self-extracting archive",
-            Filter = "Self-extracting archive|*.exe", InitialDirectory = Path.GetDirectoryName(path),
+            Filter = "Self-extracting archive|*.exe", InitialDirectory = OutputFolder(path),
             FileName = Path.GetFileName(Formats.Stem(path)) + ".exe", OverwritePrompt = false };
         if (save.ShowDialog(this) != DialogResult.OK) return;
         string output = save.FileName;
@@ -106,7 +107,7 @@ internal sealed partial class MainForm
         if (mode < 0) return true;
         if (mode == 1) return false;
         using var save = new SaveFileDialog { Title = "Repair with recovery record",
-            InitialDirectory = Path.GetDirectoryName(path), Filter = "RAR archive|*.rar",
+            InitialDirectory = OutputFolder(path), Filter = "RAR archive|*.rar",
             FileName = "fixed." + Path.GetFileName(path), OverwritePrompt = false };
         if (save.ShowDialog(this) != DialogResult.OK) return true;
         string output = save.FileName;

@@ -89,6 +89,9 @@ internal static class Program
                 using var extract = new ExtractDialog(Data);
                 using var settings = new Preferences(new Settings());
                 Assert(form.MainMenuStrip.Items.Count == 6 && add.Level == 5 && extract.Conflict == Conflict.Ask);
+                var tools = (System.Windows.Forms.ToolStripMenuItem)form.MainMenuStrip.Items[2];
+                Assert(tools.DropDownItems.Count == 9 && tools.DropDownItems[0].Text == "Wizard…" &&
+                    tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
             foreach (string suffix in Formats.Extensions)
@@ -407,6 +410,27 @@ internal static class Program
                 var cancel = new Job(stop.Token, n => { if (n == "Creating RAR archive…") stop.Cancel(); });
                 Reject<OperationCanceledException>(() => ArchiveWriter.Create(target, new[] { Data }, cancel));
                 Assert(!File.Exists(target) && Directory.GetDirectories(Root, ".FreeRAR-*").Length == 0);
+            });
+            Check("RAR helper with a UTF-8 console", () =>
+            {
+                var prior = Console.InputEncoding;
+                try
+                {
+                    Console.InputEncoding = System.Text.Encoding.UTF8;
+                    string file = Path.Combine(Root, "résumé-長.rar");
+                    ArchiveWriter.Create(file, new[] { Sample }, Job);
+                    Assert(new ArchiveReader(file).Test(Job) == 1);
+                }
+                finally { Console.InputEncoding = prior; }
+            });
+            Check("nested archive copy", () =>
+            {
+                var outer = Path.Combine(Root, "outer.7z");
+                ArchiveWriter.Create(outer, new[] { Path.Combine(Root, "compressed.rar") }, Job);
+                string stage = Path.Combine(Root, "nested");
+                var reader = new ArchiveReader(outer);
+                Assert(reader.Extract(stage, Job, new[] { "compressed.rar" }, flatten: true) == 1);
+                Assert(new ArchiveReader(Path.Combine(stage, "compressed.rar")).Test(Job) == 5);
             });
             Check("path validation", () =>
             {

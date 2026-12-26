@@ -339,8 +339,19 @@ internal sealed class AddDialog : Dialog
                 return;
             }
             bool useRar = suffix == ".rar";
-            if (secret.Text != repeat.Text || (hide.Checked && hide.Enabled && secret.TextLength == 0) ||
-                (!protection.Enabled && secret.TextLength != 0))
+            if (!protection.Enabled && (secret.TextLength > 0 || repeat.TextLength > 0))
+            {
+                if (MessageBox.Show(this, "This format cannot be encrypted. Clear the password and continue without encryption?",
+                    "FreeRAR", MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes)
+                {
+                    tabs.SelectedTab = page;
+                    e.Cancel = true;
+                    return;
+                }
+                secret.Clear();
+                repeat.Clear();
+            }
+            if (secret.Text != repeat.Text || (hide.Checked && hide.Enabled && secret.TextLength == 0))
             {
                 tabs.SelectedTab = advanced;
                 MessageBox.Show(this, "Check the password and its confirmation. Choose RAR or ZIP for encryption.");

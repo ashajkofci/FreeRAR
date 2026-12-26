@@ -104,7 +104,7 @@ internal sealed class ArchiveReader(string path, string password = null)
             visit(item, () => decoded);
             return;
         }
-        if (suffix == ".zip" && readData && password != null)
+        if (suffix == ".zip" && readData && password != null && !salvage)
         {
             using var zip = new ICSharpCode.SharpZipLib.Zip.ZipFile(input) { Password = password };
             foreach (ICSharpCode.SharpZipLib.Zip.ZipEntry entry in zip)
