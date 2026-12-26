@@ -1,0 +1,200 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using SharpCompress.Archives;
+using SharpCompress.Archives.GZip;
+using SharpCompress.Common;
+using SharpCompress.Readers;
+using System.Text;
+
+namespace FreeRAR;
+
+internal enum Conflict { Ask, Replace, Skip, Rename }
+internal enum Update { All, Newer, Freshen }
+
+internal sealed class Member
+{
+    public string Key;
+    public bool Folder;
+    public long Size;
+    public long Packed;
+    public DateTime? Modified;
+    public uint? Crc;
+    public bool Encrypted;
+    public string Name => Path.GetFileName(Key);
+    public string Kind => Folder ? "File folder" : Formats.Supported(Name)
+        ? Formats.Suffix(Name).TrimStart('.').ToUpperInvariant() + " archive"
+        : (Path.GetExtension(Name).TrimStart('.').ToUpperInvariant() + " file").Trim();
+}
+
+internal sealed class ArchiveReader(string path, string password = null)
+{
+    public string FileName => path;
+    public const int PreviewLimit = 512 * 1024;
+
+    delegate void VisitEntry(Member member, Func<Stream> open);
+
+    void Visit(Job job, bool readData, VisitEntry visit)
+    {
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        void Accept(IEntry entry, ArchiveType type, Func<Stream> open)
+        {
+            job.Check();
+            if (!string.IsNullOrEmpty(entry.LinkTarget))
+                throw new InvalidDataException("Archive links are not supported: " + entry.Key);
+            string key = entry.Key;
+            if (type == ArchiveType.GZip && string.IsNullOrEmpty(key))
+                key = Path.GetFileNameWithoutExtension(path);
+            if (entry.IsDirectory && (key == "./" || key == ".")) return;
+            key = Paths.Member(key ?? "");
+            if (!seen.Add(key))
+                throw new InvalidDataException("Duplicate Windows archive name: " + key);
+
+            uint? crc = null;
+            if (!entry.IsDirectory && !entry.IsEncrypted && type != ArchiveType.Tar)
+            {
+                try
+                {
+                    if (type != ArchiveType.SevenZip || entry.Crc != 0) crc = unchecked((uint)entry.Crc);
+                }
+                catch (ArgumentNullException) when (type == ArchiveType.Rar) { } // optional RAR5 CRC
+            }
+            var member = new Member {
+                Key = key, Folder = entry.IsDirectory, Size = entry.Size,
+                Packed = type == ArchiveType.GZip ? new FileInfo(path).Length : entry.CompressedSize,
+                Modified = entry.LastModifiedTime, Encrypted = entry.IsEncrypted,
+                Crc = crc
+            };
+            visit(member, open);
+        }
+
+        var options = new ReaderOptions { Password = password, LeaveStreamOpen = true,
+            ArchiveEncoding = new ArchiveEncoding { Default = Encoding.UTF8 } };
+        using var input = new SourceFile(path, job);
+        string suffix = Formats.Suffix(path);
+        if (suffix is ".tar.gz" or ".tgz")
+        {
+            using var reader = ReaderFactory.OpenReader(input, options);
+            while (reader.MoveToNextEntry())
+            {
+                if (reader.Type != ArchiveType.Tar) throw new InvalidDataException("Expected a TAR.GZ archive.");
+                Accept(reader.Entry, ArchiveType.Tar, reader.OpenEntryStream);
+            }
+            return;
+        }
+        using IArchive archive = suffix == ".gz" ? GZipArchive.OpenArchive(input, options)
+            : ArchiveFactory.OpenArchive(input, options);
+        if (readData && archive.IsSolid)
+        {
+            using var reader = archive.ExtractAllEntries();
+            while (reader.MoveToNextEntry()) Accept(reader.Entry, archive.Type, reader.OpenEntryStream);
+        }
+        else
+        {
+            foreach (var entry in archive.Entries) Accept(entry, archive.Type, entry.OpenEntryStream);
+        }
+    }
+
+    public List<Member> List(Job job)
+    {
+        var items = new List<Member>();
+        Visit(job, false, (entry, _) => items.Add(entry));
+        return items;
+    }
+
+    static void CopyChecked(Member item, Func<Stream> open, Stream output, Job job)
+    {
+        using var input = open();
+        var data = job.Copy(input, output);
+        if (data.size != item.Size || (item.Crc.HasValue && item.Crc != data.crc))
+            throw new InvalidDataException("Length or CRC mismatch: " + item.Key);
+    }
+
+    public int Test(Job job, string[] selection = null)
+    {
+        int count = 0;
+        Visit(job, true, (entry, open) =>
+        {
+            if (!Selected(entry.Key, selection)) return;
+            job.Item(entry.Key);
+            if (!entry.Folder) CopyChecked(entry, open, Stream.Null, job);
+            count++;
+        });
+        return count;
+    }
+
+    public byte[] Preview(string key, Job job)
+    {
+        using var buffer = new MemoryStream();
+        bool found = false;
+        Visit(job, true, (entry, open) =>
+        {
+            if (entry.Folder || !Paths.Same(key, entry.Key)) return;
+            using var stream = open();
+            job.Copy(stream, buffer, PreviewLimit);
+            found = true;
+        });
+        if (!found) throw new FileNotFoundException(key);
+        return buffer.ToArray();
+    }
+
+    static bool Selected(string key, string[] selection) =>
+        selection == null || selection.Length == 0 || selection.Any(name => Paths.Within(key, name));
+
+    public int Extract(string destination, Job job, string[] selection = null,
+        Conflict conflict = Conflict.Skip, Func<string, bool> ask = null,
+        Update update = Update.All, bool flatten = false, string prefix = "",
+        List<string> recoveryLog = null)
+    {
+        int count = 0;
+        Visit(job, true, (entry, open) =>
+        {
+            if (!Selected(entry.Key, selection)) return;
+            string key = entry.Key;
+            if (prefix.Length != 0)
+            {
+                if (!Paths.Within(key, prefix) || Paths.Same(key, prefix)) return;
+                key = key.Substring(prefix.Length + 1);
+            }
+            job.Item(key);
+            if (entry.Folder && flatten) return;
+            string target = Paths.Target(destination, flatten ? entry.Name : key);
+            if (Paths.Same(target, Path.GetFullPath(path))) throw new IOException("Cannot overwrite the open archive.");
+            if (entry.Folder)
+            {
+                if (update != Update.Freshen) Directory.CreateDirectory(target);
+                return;
+            }
+
+            bool exists = File.Exists(target);
+            if (!exists && update == Update.Freshen) return;
+            if (exists)
+            {
+                if (update != Update.All && (!entry.Modified.HasValue ||
+                    File.GetLastWriteTimeUtc(target) >= entry.Modified.Value.ToUniversalTime())) return;
+                if (conflict == Conflict.Skip || (conflict == Conflict.Ask && ask?.Invoke(target) != true)) return;
+                if (conflict == Conflict.Rename) target = Paths.Unique(target);
+            }
+
+            Directory.CreateDirectory(Path.GetDirectoryName(target));
+            try
+            {
+                Paths.Publish(target, exists && conflict != Conflict.Rename, temp =>
+                {
+                    using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.Write))
+                        CopyChecked(entry, open, file, job);
+                    job.Check();
+                    if (entry.Modified.HasValue) File.SetLastWriteTimeUtc(temp, entry.Modified.Value.ToUniversalTime());
+                });
+                count++;
+            }
+            catch (Exception e) when (recoveryLog != null &&
+                (e is InvalidDataException || e is SharpCompressException || e is EndOfStreamException))
+            {
+                recoveryLog.Add(key);
+            }
+        });
+        return count;
+    }
+}
