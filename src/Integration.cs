@@ -165,23 +165,22 @@ internal sealed partial class MainForm
         return File.Exists(path) || Directory.Exists(path) ? Paths.Unique(path) : path;
     }
 
-    bool ShellAction(string[] args)
+    void ShellAction(string[] args)
     {
-        if (args.Length < 2 || !args[0].StartsWith("--", StringComparison.Ordinal)) return false;
         var inputs = args.Skip(1).Select(Path.GetFullPath).ToArray();
         string path = inputs[0];
         directory = Path.GetDirectoryName(path) ?? directory;
         switch (args[0])
         {
-            case "--open": Go(path); return true;
-            case "--add": LoadDisk(directory, path); Add(inputs); return true;
+            case "--open": Go(path); return;
+            case "--add": LoadDisk(directory, path); Add(inputs); return;
             case "--rar":
             case "--zip":
             case "--7z":
                 string target = QuickDestination(path, "." + args[0].Substring(2));
                 Dialog.Run(this, "Creating archive", job => { ArchiveWriter.Create(target, inputs, job); return true; });
                 break;
-            case "--extract": OpenArchive(path); Extract(); return true;
+            case "--extract": OpenArchive(path); Extract(); return;
             case "--here":
             case "--folder":
                 string output = args[0] == "--here" ? directory : Formats.Stem(path);
@@ -192,7 +191,6 @@ internal sealed partial class MainForm
             default: throw new ArgumentException("Unknown FreeRAR command.");
         }
         Close();
-        return true;
     }
 
     bool AskReplace(string name) => (bool?)Invoke(new Func<bool?>(() =>

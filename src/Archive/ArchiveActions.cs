@@ -100,10 +100,13 @@ internal static class ArchiveActions
 
 internal sealed class Scanner : IDisposable
 {
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("amsi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int AmsiInitialize(string name, out IntPtr context);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("amsi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
     static extern int AmsiScanBuffer(IntPtr context, byte[] bytes, uint length, string name, IntPtr session, out int result);
+    [DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
     [DllImport("amsi.dll", ExactSpelling = true)]
     static extern void AmsiUninitialize(IntPtr context);
     readonly IntPtr context;

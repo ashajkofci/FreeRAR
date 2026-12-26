@@ -34,6 +34,7 @@ internal sealed partial class MainForm
         Command(file.DropDownItems, "Paste files from clipboard", Keys.Control | Keys.V, () =>
         {
             if (Clipboard.ContainsFileDropList()) Add(Clipboard.GetFileDropList().Cast<string>().ToArray());
+            else if (Clipboard.ContainsText() && File.Exists(Clipboard.GetText())) Go(Clipboard.GetText());
         });
         Command(file.DropDownItems, "Select &all", Keys.Control | Keys.A, () => SelectRows(true));
         Command(file.DropDownItems, "Select group…", Keys.None, () => SelectMask(true)).ShortcutKeyDisplayString = "Num +";

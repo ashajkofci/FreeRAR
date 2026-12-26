@@ -364,6 +364,7 @@ internal static class Program
             {
                 string sfx = Path.Combine(Root, "bundle.exe");
                 ArchiveActions.SelfExtracting(new ArchiveReader(Path.Combine(Root, "archive.rar")), sfx, Job);
+                External(sfx, "--verify");
                 using var zip = new ZipArchive(File.OpenRead(sfx), ZipArchiveMode.Read);
                 using var stream = zip.GetEntry("My data/sample.txt").Open();
                 using var text = new StreamReader(stream);
@@ -431,6 +432,18 @@ internal static class Program
                 var reader = new ArchiveReader(outer);
                 Assert(reader.Extract(stage, Job, new[] { "compressed.rar" }, flatten: true) == 1);
                 Assert(new ArchiveReader(Path.Combine(stage, "compressed.rar")).Test(Job) == 5);
+            });
+            Check("self-extractor rejects a damaged payload", () =>
+            {
+                string file = Path.Combine(Root, "bundle.exe");
+                byte[] bytes = File.ReadAllBytes(file);
+                bytes[bytes.Length - 1] ^= 1;
+                string bad = Path.Combine(Root, "bad-bundle.exe");
+                File.WriteAllBytes(bad, bytes);
+                using var child = Process.Start(new ProcessStartInfo(bad, "--verify") {
+                    WorkingDirectory = Root, UseShellExecute = false, CreateNoWindow = true
+                });
+                Assert(child.WaitForExit(15000) && child.ExitCode == 1);
             });
             Check("path validation", () =>
             {

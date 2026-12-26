@@ -11,8 +11,9 @@ namespace FreeRAR;
 internal static class Program
 {
     [STAThread]
-    static void Main()
+    static void Main(string[] args)
     {
+        bool verify = args.Length == 1 && args[0] == "--verify";
         Application.EnableVisualStyles();
         try
         {
@@ -33,6 +34,16 @@ internal static class Program
                 throw new InvalidDataException("The self-extracting archive is incomplete or damaged.");
             input.Position = 0;
             using var zip = new ZipArchive(input, ZipArchiveMode.Read);
+            if (verify)
+            {
+                foreach (var entry in zip.Entries)
+                {
+                    Paths.Member(entry.FullName);
+                    using var data = entry.Open();
+                    data.CopyTo(Stream.Null);
+                }
+                return;
+            }
             using var pick = new FolderBrowserDialog {
                 Description = $"Extract {zip.Entries.Count:N0} entries ({zip.Entries.Sum(e => e.Length):N0} bytes) to a folder. Existing files are skipped."
             };
@@ -60,6 +71,10 @@ internal static class Program
             }
             MessageBox.Show($"Extracted {count:N0} files. Skipped {skipped:N0} existing files.", "FreeRAR");
         }
-        catch (Exception ex) { MessageBox.Show(ex.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        catch (Exception ex)
+        {
+            Environment.ExitCode = 1;
+            if (!verify) MessageBox.Show(ex.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
     }
 }

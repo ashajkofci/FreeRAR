@@ -67,6 +67,7 @@ internal static class RarEngine
             if (child.ExitCode != 0) throw new InvalidDataException(errors.Result.Trim());
             return result;
         }
+        catch (IOException) when (job.Cancelled) { throw new OperationCanceledException(); }
         catch (EndOfStreamException)
         {
             job.Check();

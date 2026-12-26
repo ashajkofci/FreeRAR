@@ -9,6 +9,7 @@ internal sealed class Job(CancellationToken token = default, Action<string> repo
 {
     readonly byte[] buffer = new byte[81920];
 
+    public bool Cancelled => token.IsCancellationRequested;
     public CancellationTokenRegistration OnCancel(Action action) => token.Register(action);
     public void Check() => token.ThrowIfCancellationRequested();
     public void Item(string name)

@@ -129,7 +129,12 @@ internal sealed partial class MainForm : Form
         Shown += (_, _) => Guard(() =>
         {
             if (!Directory.Exists(directory)) directory = Application.StartupPath;
-            if (ShellAction(args)) return;
+            if (args.Length > 1 && args[0].StartsWith("--", StringComparison.Ordinal))
+            {
+                try { ShellAction(args); }
+                catch { LoadDisk(Directory.Exists(directory) ? directory : Application.StartupPath); throw; }
+                return;
+            }
             if (args.Length == 1)
             {
                 try { Go(args[0]); }
