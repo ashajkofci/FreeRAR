@@ -22,6 +22,7 @@ internal sealed class Member
     public DateTime? Modified;
     public uint? Crc;
     public bool Encrypted;
+    public bool Gzip;
     public string Name => Path.GetFileName(Key);
     public string Kind => Folder ? "File folder" : Formats.Supported(Name)
         ? Formats.Suffix(Name).TrimStart('.').ToUpperInvariant() + " archive"
@@ -61,7 +62,7 @@ internal sealed class ArchiveReader(string path, string password = null)
                 catch (ArgumentNullException) when (type == ArchiveType.Rar) { } // optional RAR5 CRC
             }
             var member = new Member {
-                Key = key, Folder = entry.IsDirectory, Size = entry.Size,
+                Key = key, Folder = entry.IsDirectory, Size = entry.Size, Gzip = type == ArchiveType.GZip,
                 Packed = type == ArchiveType.GZip ? new FileInfo(path).Length : entry.CompressedSize,
                 Modified = entry.LastModifiedTime, Encrypted = entry.IsEncrypted,
                 Crc = crc
@@ -75,12 +76,20 @@ internal sealed class ArchiveReader(string path, string password = null)
         string suffix = Formats.Suffix(path);
         if (suffix is ".tar.gz" or ".tgz")
         {
-            using var reader = ReaderFactory.OpenReader(input, options);
+            // Read through the end of the gzip member, including data past TAR's end markers.
+            using var wrapper = GZipArchive.OpenArchive(input, options);
+            var member = wrapper.Entries.Single();
+            using var data = member.OpenEntryStream();
+            using var tar = new CheckedTarStream(data, job);
+            using var reader = ReaderFactory.OpenReader(tar, options);
             while (reader.MoveToNextEntry())
             {
                 if (reader.Type != ArchiveType.Tar) throw new InvalidDataException("Expected a TAR.GZ archive.");
                 Accept(reader.Entry, ArchiveType.Tar, reader.OpenEntryStream);
             }
+            tar.CopyTo(Stream.Null);
+            if (tar.Crc != (uint)member.Crc || (uint)tar.Position != (uint)member.Size)
+                throw new InvalidDataException("Invalid or missing TAR.GZ trailer.");
             return;
         }
         using IArchive archive = suffix == ".gz" ? GZipArchive.OpenArchive(input, options)
@@ -107,7 +116,8 @@ internal sealed class ArchiveReader(string path, string password = null)
     {
         using var input = open();
         var data = job.Copy(input, output);
-        if (data.size != item.Size || (item.Crc.HasValue && item.Crc != data.crc))
+        long size = item.Gzip ? (uint)data.size : data.size; // GZip stores size modulo 2^32
+        if (size != item.Size || (item.Crc.HasValue && item.Crc != data.crc))
             throw new InvalidDataException("Length or CRC mismatch: " + item.Key);
     }
 
@@ -197,4 +207,34 @@ internal sealed class ArchiveReader(string path, string password = null)
         });
         return count;
     }
+}
+
+// Account for every byte of the TAR stream, including padding skipped by the TAR reader.
+internal sealed class CheckedTarStream(Stream source, Job job) : Stream
+{
+    readonly SharpCompress.Crypto.Crc32Stream checksum = new(Stream.Null);
+    long total;
+    public uint Crc => checksum.Crc;
+    public override long Position { get => total; set => throw new NotSupportedException(); }
+    public override int Read(byte[] buffer, int offset, int count)
+    {
+        job.Check();
+        int n = source.Read(buffer, offset, count);
+        checksum.Write(buffer, offset, n);
+        total += n;
+        return n;
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing) checksum.Dispose();
+        base.Dispose(disposing);
+    }
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }

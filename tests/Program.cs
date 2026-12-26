@@ -41,7 +41,7 @@ internal static class Program
         using var proc = Process.Start(settings);
         string log = proc.StandardOutput.ReadToEnd();
         proc.WaitForExit();
-        Assert(proc.ExitCode == 0, log);
+        Assert(proc.ExitCode == 0, $"{exe} returned {proc.ExitCode}. {log}");
     }
 
     static void RoundTrip(string suffix, bool external, bool compress = false)
@@ -94,6 +94,61 @@ internal static class Program
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));
             if (external) Check("compressed RAR", () => RoundTrip(".rar", true, true));
+            Check("plain GZ and GZ with non-ASCII file name", () =>
+            {
+                string output = Path.Combine(Root, "unicode.gz");
+                string source = Path.Combine(Data, "élément 長.txt");
+                ArchiveWriter.Create(output, new[] { source }, Job);
+                Assert(new ArchiveReader(output).List(Job).Single().Name == Path.GetFileName(source));
+                string gzip = Path.Combine(Root, "no-header.txt.gz");
+                using (var stream = new GZipStream(File.Create(gzip), CompressionMode.Compress))
+                    stream.WriteByte(45);
+                Assert(new ArchiveReader(gzip).List(Job).Single().Name == "no-header.txt");
+                Assert(new ArchiveReader(gzip).Test(Job) == 1);
+            });
+            Check("corrupt compressed TAR trailer", () =>
+            {
+                string bad = Path.Combine(Root, "bad.tgz");
+                var bytes = File.ReadAllBytes(Path.Combine(Root, "archive.tar.gz"));
+                bytes[bytes.Length - 8] ^= 1;
+                File.WriteAllBytes(bad, bytes);
+                Reject<Exception>(() => new ArchiveReader(bad).Test(Job));
+            });
+            Check("truncated TAR.GZ", () =>
+            {
+                string truncated = Path.Combine(Root, "cut.tar.gz");
+                var bytes = File.ReadAllBytes(Path.Combine(Root, "archive.tar.gz"));
+                File.WriteAllBytes(truncated, bytes.Take(bytes.Length - 8).ToArray());
+                Reject<Exception>(() => new ArchiveReader(truncated).Test(Job));
+            });
+            Check("nested selection", () =>
+            {
+                var members = new[] {
+                    new Member { Key = "abc/nested/name", Size = 75 }, new Member { Key = "abc/visible", Size = 4 },
+                    new Member { Key = "abc2/file", Size = 100 }, new Member { Key = "abc/nested", Folder = true }
+                };
+                var children = MainForm.Children(members, "abc");
+                Assert(children.Count == 2 && children.Single(m => m.Folder).Key == "abc/nested");
+                Assert(children.Sum(m => m.Size) == 79 && members[3].Size == 0);
+            });
+            if (external)
+            {
+                Check("independent solid 7Z and password", () =>
+                {
+                    External(@"C:\Program Files\7-Zip\7z.exe", "a -t7z -ms=on -psample -mhe=on locked.7z \"My data\"");
+                    string path = Path.Combine(Root, "locked.7z");
+                    var reader = new ArchiveReader(path, "sample");
+                    Assert(reader.List(Job).Count == 5 && reader.Test(Job) == 5);
+                    Assert(reader.Extract(Path.Combine(Root, "one"), Job, new[] { "My data/sample.txt" }) == 1);
+                    Reject<Exception>(() => new ArchiveReader(path, "incorrect").Test(Job));
+                    Reject<IOException>(() => ArchiveEditor.Rewrite(reader, Job, remove: new[] { "My data/sample.txt" }));
+                });
+                Check("independent TAR.GZ", () =>
+                {
+                    External(Path.Combine(Environment.SystemDirectory, "tar.exe"), "czf foreign.tgz \"My data/sample.txt\"");
+                    Assert(new ArchiveReader(Path.Combine(Root, "foreign.tgz")).Test(Job) == 1);
+                });
+            }
             Check("edit and convert", () =>
             {
                 string file = Path.Combine(Root, "edit.7z");

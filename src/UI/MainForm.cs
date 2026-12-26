@@ -177,12 +177,12 @@ internal sealed partial class MainForm : Form
         {
             if (folder != "" && (!Paths.Within(item.Key, folder) || Paths.Same(item.Key, folder))) continue;
             int slash = item.Key.IndexOf('/', folder == "" ? 0 : folder.Length + 1);
-            if (slash < 0) children[item.Key] = item;
-            else
-            {
-                string key = item.Key.Substring(0, slash);
-                if (!children.ContainsKey(key)) children.Add(key, new Member { Key = key, Folder = true });
-            }
+            if (slash < 0 && !item.Folder) { children[item.Key] = item; continue; }
+            string key = slash < 0 ? item.Key : item.Key.Substring(0, slash);
+            if (!children.TryGetValue(key, out Member child))
+                children.Add(key, child = new Member { Key = key, Folder = true });
+            if (slash < 0) child.Modified = item.Modified;
+            else if (!item.Folder) child.Size = checked(child.Size + item.Size);
         }
         return children.Values.ToList();
     }
@@ -223,7 +223,7 @@ internal sealed partial class MainForm : Form
             }
             foreach (var m in ordered)
             {
-                var item = new ListViewItem(new[] { m.Name, m.Folder ? "" : m.Size.ToString("N0"),
+                var item = new ListViewItem(new[] { m.Name, m.Folder && !Inside ? "" : m.Size.ToString("N0"),
                     m.Packed > 0 ? m.Packed.ToString("N0") : "", m.Kind + (m.Encrypted ? " (locked)" : ""),
                     m.Modified?.ToLocalTime().ToString("g") ?? "", m.Crc?.ToString("X8") ?? "" },
                     m.Folder ? 1 : Formats.Supported(m.Name) ? 2 : 0) { Tag = m, ToolTipText = m.Key };
@@ -243,7 +243,8 @@ internal sealed partial class MainForm : Form
         status.Text = selected.Length == 0 ? (Inside ? "Archive  •  " + Path.GetFileName(archive) : "Ready")
             : $"{selected.Length:N0} selected   •   {selected.Sum(m => m.Size):N0} bytes";
         int folders = rows.Count(m => m.Folder);
-        totals.Text = $"   {folders:N0} folders   •   {rows.Count - folders:N0} files   •   {rows.Sum(m => m.Size):N0} bytes   ";
+        int files = rows.Count - folders;
+        totals.Text = $"   {folders:N0} folder{(folders == 1 ? "" : "s")}   •   {files:N0} file{(files == 1 ? "" : "s")}   •   {rows.Sum(m => m.Size):N0} bytes   ";
     }
 
     void RefreshView()
