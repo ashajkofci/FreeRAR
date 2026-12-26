@@ -1,3 +1,21 @@
+# FreeRAR 0.3.0 review log
+
+## Cycle 1 · Locale coverage and dialog layout
+
+Reviewed the interface strings, Windows locale fallback, ZIP and RAR compression settings, and the setup choices. Added 20 languages to English, with both Simplified and Traditional Chinese. The catalogs contain locally generated machine translations and manually edited terms. No translation service or model is needed at runtime. Checked all locale columns and rewrote common labels, compression vocabulary and destructive choices where needed. The layout check identified 31 potential overflows. Adjusted button widths and labels and added regression coverage for long translations.
+
+## Cycle 2 · Live Windows checks
+
+The setup page and application both picked French from the Windows UI. The setup page switched to English and Arabic with the existing extension selection preserved. Reviewed the archive view and Ctrl+S preferences on Windows. Removed a label overlap at the language selector, used whole rows in its dropdown and added an overlap check. The redesigned welcome page has a distinct application identity. The main UI can switch languages without closing the archive. Windows-provided dialogs and third-party diagnostics can still use other languages.
+
+## Cycle 3 · Release verification
+
+All 46 local checks passed with the optional external interoperability tests, including coverage of the 22 locale choices, selection persistence, settings compatibility, Windows associations under a test key and complete translation rows. The layout check of five screens in 22 locales produced no remaining text-size findings at the test scale. This is not native-speaker certification or comprehensive high-DPI testing.
+
+Verified that all 18 distribution files matched across the build output, portable ZIP, production setup payload and a temporary test installation. Checked the embedded welcome executable separately and verified cleanup with the test uninstaller. The portable build produced a RAR accepted by 7-Zip. The test installation bypassed user registration and shortcuts. The active account's file associations and defaults were left alone.
+
+The GitHub Actions branch run [52004323384](https://github.com/ashajkofci/source/actions/runs/52004323384) built and uploaded a separate 0.3.0 installer, portable ZIP and checksums. The workflow also runs on the default branch. The project notice is included in both distributions. It clarifies attribution and licensing and does not constitute trademark clearance.
+
 # FreeRAR 0.2.0 review log
 
 Local Windows 10 x64 review. See the [coverage matrix](../FEATURES.md) for how individual features compare to WinRAR 7.13. These are developer review passes, not independent security certification.
