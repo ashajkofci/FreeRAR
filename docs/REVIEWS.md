@@ -1,3 +1,21 @@
+# FreeRAR 0.3.2 review log
+
+## Cycle 1 · File associations
+
+The previous setup listed FreeRAR under Open with and launched the Windows settings page. That registration did not associate an extension with the FreeRAR file class. Reviewed both scopes and added reversible class mappings for selected types. Checked repeat installation, deselection, registration without binding, preservation of a later third-party choice and upgrade cleanup of the old static submenu.
+
+The first remote integration test found that a registered class can coexist with Windows returning OpenWith.exe as the effective handler. The tests now check both the executable registered with the class and the effective shell result. The application uses the actual result to list unresolved types and offers the corresponding file's Properties dialog. It does not edit the protected Windows UserChoice. The [per-user check](https://github.com/ashajkofci/source/actions/runs/52009650492/job/160808780960) verified all six requested class mappings and open commands. The hosted Windows account returned the picker for RAR, 7Z, TAR, GZ and TGZ and Explorer for ZIP. FreeRAR correctly listed all six as requiring confirmation. Registration alone therefore does not guarantee double-click ownership. A local read-only test displayed the existing .gz handler correctly. The last interactive Change selection was not exercised.
+
+## Cycle 2 · Native Explorer commands
+
+Compared noninteractive shell queries of WinRAR 7.13 and FreeRAR for regular files, folders, single archives, mixed selections and multiple archives. FreeRAR uses original icons, direct commands, dynamic names and a native x64 COM adapter. Verified the order, translated filename placeholders, folder names, escaped ampersands and multipart and TAR.GZ stems. Reviewed command quoting and added handling for Unicode verbs. Tested separate, shared and in-place extraction on RAR and ZIP files and compared output hashes.
+
+The [Windows installation test](https://github.com/ashajkofci/source/actions/runs/52009050842) activated the registered extension and invoked its quick RAR creation and named extraction commands. Both file classes resolved to the packaged executable when queried by ProgID. On that fresh Windows image, the effective associations for RAR and 7Z still required the Windows chooser.
+
+## Cycle 3 · Packaging
+
+The local release suite passed 51 checks plus the native menu tests. All 19 runtime and documentation files matched the installer, portable ZIP and isolated installation. The test uninstaller cleaned up the temporary installation. Inspected localized dialog sizing across all 22 locales. Email composition requires a compatible desktop MAPI client. No email was sent, and no existing user file association was changed. The Windows 11 compact menu remains outside this classic-menu implementation.
+
 # FreeRAR 0.3.1 review log
 
 ## Cycle 1 · Installation scope and permission handling
