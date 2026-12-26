@@ -82,6 +82,7 @@ internal static class Program
         {
             if (args.Contains("--stress"))
             {
+                Check("100 paused RAR cancellations", () => ExtractionTests.CancelPaused(Path.Combine(Root, "cancel"), ".rar", 100));
                 Check("mixed archive concurrency", () => ExtractionTests.Stress(Path.Combine(Root, "stress")));
                 return failed == 0 ? 0 : 1;
             }

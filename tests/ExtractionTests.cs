@@ -124,7 +124,7 @@ internal static class ExtractionTests
             Directory.GetFiles(changed).Length == 1, "Mixed two archives.");
     }
 
-    public static void CancelPaused(string root, string suffix)
+    public static void CancelPaused(string root, string suffix, int runs = 1)
     {
         var source = Fixture(root, 2 << 20);
         string archive = Path.Combine(root, "input" + suffix);
@@ -132,6 +132,11 @@ internal static class ExtractionTests
         string dest = Directory.CreateDirectory(Path.Combine(root, "out")).FullName;
         string target = Path.Combine(dest, "payload.bin");
         File.WriteAllText(target, "original");
+        for (int i = 0; i < runs; i++) CancelStaged(archive, dest, target);
+    }
+
+    static void CancelStaged(string archive, string dest, string target)
+    {
         using var resume = new ManualResetEventSlim(true);
         using var token = new CancellationTokenSource();
         var job = new Job(token.Token, _ => resume.Reset(), resume);

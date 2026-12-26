@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Web.Script.Serialization;
 
 namespace FreeRAR;
@@ -46,10 +48,15 @@ internal static class RarEngine
             RedirectStandardOutput = true, RedirectStandardError = true, StandardErrorEncoding = Utf8,
             StandardOutputEncoding = Utf8
         });
+        int stopping = 0;
         void Stop()
         {
+            // Cancellation and the reader's finally block can race. Kill is
+            // asynchronous, so HasExited alone does not prevent a second kill.
+            if (Interlocked.Exchange(ref stopping, 1) != 0) return;
             try { if (!child.HasExited) child.Kill(); }
             catch (InvalidOperationException) { }
+            catch (Win32Exception e) when (e.NativeErrorCode == 5 && child.WaitForExit(250)) { }
         }
         using var cancel = job.OnCancel(Stop);
         var errors = child.StandardError.ReadToEndAsync();
