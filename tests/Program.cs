@@ -81,6 +81,16 @@ internal static class Program
             File.WriteAllText(Sample, new string('a', 150000));
             File.WriteAllText(Path.Combine(Data, "élément 長.txt"), "Hello");
             File.WriteAllBytes(Path.Combine(Data, "zero.bin"), Array.Empty<byte>());
+            Check("Windows forms and menus", () =>
+            {
+                System.Windows.Forms.Application.EnableVisualStyles();
+                using var form = new MainForm(Array.Empty<string>());
+                using var add = new AddDialog(Path.Combine(Root, "archive.7z"), new[] { Data }, false);
+                using var extract = new ExtractDialog(Data);
+                using var settings = new Preferences(new Settings());
+                Assert(form.MainMenuStrip.Items.Count == 6 && add.Level == 5 && extract.Conflict == Conflict.Ask);
+                Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data);
+            });
             foreach (string suffix in Formats.Extensions)
                 Check("round trip " + suffix, () => RoundTrip(suffix, external));
             if (external) Check("compressed RAR", () => RoundTrip(".rar", true, true));

@@ -1,0 +1,214 @@
+using System;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows.Forms;
+
+namespace FreeRAR;
+
+internal class Dialog : Form
+{
+    protected Dialog(string title, int width, int height)
+    {
+        Text = title;
+        Font = SystemFonts.MessageBoxFont;
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        FormBorderStyle = FormBorderStyle.FixedDialog;
+        StartPosition = FormStartPosition.CenterParent;
+        MinimizeBox = MaximizeBox = ShowInTaskbar = ShowIcon = false;
+        ClientSize = new Size(width, height);
+    }
+
+    protected static T Put<T>(Control parent, T control, int x, int y, int w, int h = 24) where T : Control
+    {
+        control.SetBounds(x, y, w, h);
+        parent.Controls.Add(control);
+        return control;
+    }
+
+    protected static Label Caption(Control parent, string text, int x, int y, int width, int height = 19) =>
+        Put(parent, new Label { Text = text, UseMnemonic = false }, x, y, width, height);
+
+    protected static Button ButtonAt(Control parent, string text, int x, int y, Action click = null, int w = 88)
+    {
+        var button = Put(parent, new Button { Text = text, UseVisualStyleBackColor = true }, x, y, w, 27);
+        if (click != null) button.Click += (_, _) => click();
+        return button;
+    }
+
+    protected Button Footer(string ok = "OK")
+    {
+        int x = ClientSize.Width - 102, y = ClientSize.Height - 40;
+        var accept = ButtonAt(this, ok, x - 96, y);
+        var cancel = ButtonAt(this, "Cancel", x, y);
+        accept.DialogResult = DialogResult.OK;
+        cancel.DialogResult = DialogResult.Cancel;
+        AcceptButton = accept;
+        CancelButton = cancel;
+        return accept;
+    }
+
+    protected static ComboBox Choices(Control parent, string[] list, int index, int x, int y, int w)
+    {
+        var result = Put(parent, new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList }, x, y, w);
+        result.Items.AddRange(list);
+        result.SelectedIndex = Math.Max(0, index);
+        return result;
+    }
+
+    public static string Prompt(Form owner, string title, string label, string initial = "", bool password = false)
+    {
+        using var form = new Dialog(title, 430, 126);
+        Caption(form, label, 14, 13, 402);
+        var value = Put(form, new TextBox { Text = initial, UseSystemPasswordChar = password }, 14, 37, 402);
+        form.Footer();
+        return form.ShowDialog(owner) == DialogResult.OK ? value.Text : null;
+    }
+
+    public static int Choose(Form owner, string title, string[] options, string action = "OK")
+    {
+        using var form = new Dialog(title, 480, 240);
+        var list = Put(form, new ListBox { HorizontalScrollbar = true, IntegralHeight = false, ItemHeight = 22 },
+            12, 12, 456, 174);
+        list.Items.AddRange(options);
+        if (options.Length != 0) list.SelectedIndex = 0;
+        var ok = form.Footer(action);
+        ok.Enabled = options.Length != 0;
+        list.DoubleClick += (_, _) => ok.PerformClick();
+        return form.ShowDialog(owner) == DialogResult.OK ? list.SelectedIndex : -1;
+    }
+
+    public static T Run<T>(Form owner, string title, Func<Job,T> work)
+    {
+        using var cancel = new CancellationTokenSource();
+        string message = title;
+        var job = new Job(cancel.Token, name => Volatile.Write(ref message, name));
+        var task = Task.Run(() => work(job));
+        if (!((IAsyncResult)task).AsyncWaitHandle.WaitOne(130))
+        {
+            using var form = new Dialog(title, 456, 128);
+            var current = Caption(form, "", 16, 15, 424, 24);
+            current.AutoEllipsis = true;
+            Put(form, new ProgressBar { Style = ProgressBarStyle.Marquee }, 16, 44, 424, 17);
+            var stop = ButtonAt(form, "Cancel", 352, 85, form.Close);
+            form.CancelButton = stop;
+            form.FormClosing += (_, e) =>
+            {
+                if (task.IsCompleted) return;
+                e.Cancel = true;
+                cancel.Cancel();
+                stop.Enabled = false;
+                form.Text = "Cancelling…";
+            };
+            using var timer = new System.Windows.Forms.Timer { Interval = 80 };
+            timer.Tick += (_, _) =>
+            {
+                current.Text = Volatile.Read(ref message);
+                if (task.IsCompleted) form.Close();
+            };
+            timer.Start();
+            form.ShowDialog(owner);
+        }
+        return task.GetAwaiter().GetResult();
+    }
+
+    public static void ViewText(Form owner, string title, string text)
+    {
+        using var form = new Form {
+            Text = title, Size = new Size(760, 510), StartPosition = FormStartPosition.CenterParent,
+            Icon = owner.Icon, KeyPreview = true, ShowInTaskbar = false
+        };
+        using var font = new Font("Consolas", 10);
+        form.Controls.Add(new TextBox {
+            ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Font = font,
+            BackColor = SystemColors.Window, Dock = DockStyle.Fill, Text = text.Replace("\r\n", "\n").Replace("\n", "\r\n")
+        });
+        form.KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) form.Close(); };
+        form.ShowDialog(owner);
+    }
+}
+
+internal sealed class AddDialog : Dialog
+{
+    readonly TextBox name;
+    readonly ComboBox method;
+    readonly CheckBox verify, open;
+    readonly RadioButton[] formats;
+    string suffix;
+    public string Destination => Path.GetFullPath(Formats.Change(name.Text.Trim(), suffix));
+    public bool Verify => verify.Checked;
+    public bool OpenAfter => open.Checked;
+    public bool ExternalRar => suffix == ".rar" && method.SelectedIndex > 0;
+    public int Level => method.Text.StartsWith("Fast") ? 1 : method.Text.StartsWith("Best") ? 9 :
+        method.SelectedIndex == 0 && (suffix == ".rar" || suffix == ".tar") ? 0 : 5;
+
+    public AddDialog(string initial, string[] sources, bool canGzip, bool editing = false)
+        : base("Archive name and parameters", 550, 389)
+    {
+        suffix = Formats.Suffix(initial);
+        if (suffix == ".tgz") suffix = ".tar.gz";
+        var tabs = Put(this, new TabControl(), 12, 12, 526, 322);
+        var page = new TabPage("General") { UseVisualStyleBackColor = true };
+        tabs.TabPages.Add(page);
+        var files = new TabPage("Files");
+        tabs.TabPages.Add(files);
+        var sourceList = new ListBox { Dock = DockStyle.Fill, HorizontalScrollbar = true };
+        sourceList.Items.AddRange(sources);
+        files.Controls.Add(sourceList);
+
+        Caption(page, "Archive name", 15, 14, 470);
+        name = Put(page, new TextBox { Text = initial, ReadOnly = editing }, 16, 36, 388);
+        ButtonAt(page, "Browse…", 412, 33, () =>
+        {
+            using var dialog = new SaveFileDialog { FileName = name.Text, Filter = Formats.Filter, OverwritePrompt = false };
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            name.Text = dialog.FileName;
+            int index = Array.IndexOf(Formats.Extensions, Formats.Suffix(name.Text));
+            if (index >= 0 && formats[index].Enabled) formats[index].Checked = true;
+        }).Enabled = !editing;
+
+        var group = Put(page, new GroupBox { Text = "Archive format" }, 16, 78, 484, 62);
+        formats = Formats.Extensions.Select((ext, i) => Put(group, new RadioButton {
+            Text = ext.Substring(1).ToUpperInvariant(), Checked = ext == suffix,
+            Enabled = (!editing || suffix == ext) && (ext != ".gz" || canGzip)
+        }, 14 + i*77, 23, 77)).ToArray();
+
+        Caption(page, "Compression method", 16, 158, 220);
+        method = Choices(page, new[] { "Normal" }, 0, 16, 180, 219);
+        var options = Put(page, new GroupBox { Text = "Archiving options" }, 251, 151, 249, 92);
+        verify = Put(options, new CheckBox { Text = "Test archived files", Checked = true, Enabled = !editing }, 13, 23, 220);
+        open = Put(options, new CheckBox { Text = "Open archive when done", Checked = editing, Enabled = !editing }, 13, 51, 222);
+        var hint = Caption(page, "", 16, 251, 485, 40);
+        hint.ForeColor = Color.FromArgb(63, 84, 102);
+        void SelectFormat()
+        {
+            suffix = Formats.Extensions[Array.FindIndex(formats, f => f.Checked)];
+            if (!editing) name.Text = Formats.Change(name.Text, suffix);
+            method.Items.Clear();
+            if (suffix == ".rar" || suffix == ".tar")
+            {
+                method.Items.Add("Store (no compression)");
+                if (suffix == ".rar" && File.Exists(ArchiveWriter.RarTool))
+                    method.Items.AddRange(new[] { "Fast (Rar.exe)", "Normal (Rar.exe)", "Best (Rar.exe)" });
+                method.SelectedIndex = 0;
+            }
+            else
+            {
+                method.Items.AddRange(suffix == ".zip" ? new[] { "Fast", "Normal" } : new[] { "Fast", "Normal", "Best" });
+                method.SelectedIndex = 1;
+            }
+            method.Enabled = method.Items.Count > 1;
+            hint.Text = suffix == ".rar" ? "FreeRAR stores RAR 5 files without compression. Compressed methods use your separately installed Rar.exe under its own license."
+                : suffix == ".gz" ? "GZ compresses one file. Use TAR.GZ for folders or multiple files."
+                : editing ? "Adds files to the current archive and replaces matching names." : $"{sources.Length:N0} selected  •  Review the selection on the Files tab.";
+        }
+        foreach (var f in formats) f.CheckedChanged += (_, _) => { if (f.Checked) SelectFormat(); };
+        SelectFormat();
+        var ok = Footer();
+        name.TextChanged += (_, _) => ok.Enabled = !string.IsNullOrWhiteSpace(name.Text);
+        Shown += (_, _) => { name.Focus(); name.SelectAll(); };
+    }
+}

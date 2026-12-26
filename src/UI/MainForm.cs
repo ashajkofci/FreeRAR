@@ -1,0 +1,274 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace FreeRAR;
+
+internal sealed partial class MainForm : Form
+{
+    readonly Settings settings = Settings.Load();
+    readonly ListView list = new() {
+        Dock = DockStyle.Fill, View = View.Details, BorderStyle = BorderStyle.None, FullRowSelect = true,
+        HideSelection = false, ShowItemToolTips = true, AllowColumnReorder = true, LabelWrap = false
+    };
+    readonly ComboBox address = new() { Dock = DockStyle.Fill, AutoCompleteMode = AutoCompleteMode.Suggest,
+        AutoCompleteSource = AutoCompleteSource.FileSystem };
+    readonly MenuStrip menus = new();
+    readonly ToolStrip toolbar = new() { GripStyle = ToolStripGripStyle.Hidden, Padding = new Padding(5, 3, 0, 4) };
+    readonly ToolStripMenuItem favorites = new("&Favorites");
+    readonly ToolStripStatusLabel status = new() { Spring = true, TextAlign = ContentAlignment.MiddleLeft };
+    readonly ToolStripStatusLabel totals = new() { BorderSides = ToolStripStatusLabelBorderSides.Left };
+    readonly ImageList icons = new() { ColorDepth = ColorDepth.Depth32Bit };
+    string directory = Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments);
+    string prefix = "", archive, password;
+    List<Member> members = new(), rows = new();
+    int sort;
+    bool descending, updating;
+    bool Inside => archive != null;
+    string LocationText => archive == null ? directory : archive + (prefix == "" ? "" : "\\" + prefix.Replace('/', '\\'));
+    Member[] Selection => list.SelectedItems.Cast<ListViewItem>().Select(i => i.Tag).OfType<Member>().ToArray();
+    string[] KeysSelected => Selection.Select(i => i.Key).ToArray();
+
+    public MainForm(string[] args)
+    {
+        Text = "FreeRAR";
+        Font = SystemFonts.MessageBoxFont;
+        Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath);
+        AutoScaleDimensions = new SizeF(96,96);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(960, 572);
+        MinimumSize = new Size(610, 345);
+        AllowDrop = true;
+        int ScalePx(int n) => (int)Math.Round(n * DeviceDpi / 96d);
+        int icon = ScalePx(18);
+        icons.ImageSize = new Size(icon, icon);
+        foreach (string kind in new[] { "File", "Folder", "Archive", "Up" }) icons.Images.Add(Artwork.Draw(kind, icon));
+        list.SmallImageList = icons;
+        FormClosed += (_, _) => icons.Dispose();
+        list.Columns.Add("Name", ScalePx(300));
+        list.Columns.Add("Size", ScalePx(116), HorizontalAlignment.Right);
+        list.Columns.Add("Packed", ScalePx(108), HorizontalAlignment.Right);
+        list.Columns.Add("Type", ScalePx(132));
+        list.Columns.Add("Modified", ScalePx(175));
+        list.Columns.Add("CRC32", ScalePx(96));
+        list.ColumnClick += (_, e) => {
+            descending = sort == e.Column && !descending;
+            sort = e.Column;
+            Render(KeysSelected);
+        };
+        list.SelectedIndexChanged += (_, _) => { if (!updating) Status(); };
+        list.ItemActivate += (_, _) => Guard(ActivateItem);
+        list.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Back || e.KeyCode == Keys.PageUp && e.Control)
+            { e.SuppressKeyPress = true; Guard(Up); }
+            else if (e.KeyCode == Keys.Insert && list.FocusedItem != null)
+            {
+                e.SuppressKeyPress = true;
+                int next = list.FocusedItem.Index + 1;
+                list.FocusedItem.Selected = !list.FocusedItem.Selected;
+                if (next < list.Items.Count) { list.Items[next].Focused = true; list.Items[next].EnsureVisible(); }
+            }
+        };
+
+        menus.RenderMode = toolbar.RenderMode = ToolStripRenderMode.System;
+        MainMenuStrip = menus;
+        toolbar.ImageScalingSize = new Size(ScalePx(36), ScalePx(36));
+        toolbar.BackColor = Color.FromArgb(248, 250, 252);
+        BuildCommands(ScalePx(68));
+        var bar = new Panel { Dock = DockStyle.Top, Height = 35, Padding = new Padding(4,5,8,5) };
+        var up = new Button { Dock = DockStyle.Left, Width = 36, Image = Artwork.Draw("Up", ScalePx(16)),
+            FlatStyle = FlatStyle.Flat, AccessibleName = "Up one level", TabStop = false };
+        up.FlatAppearance.BorderSize = 0;
+        up.Click += (_, _) => Guard(Up);
+        bar.Controls.Add(address);
+        bar.Controls.Add(up);
+        address.AccessibleName = "Address";
+        address.KeyDown += (_, e) =>
+        {
+            if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Guard(() => Go(address.Text)); }
+            if (e.KeyCode == Keys.Escape) { address.Text = LocationText; list.Focus(); }
+        };
+        address.SelectionChangeCommitted += (_, _) => BeginInvoke(new Action(() => Guard(() => Go(address.Text))));
+        foreach (var drive in DriveInfo.GetDrives()) address.Items.Add(drive.Name);
+        var bottom = new StatusStrip { Padding = new Padding(6,1,16,1) };
+        bottom.Items.AddRange(new ToolStripItem[] { status, totals });
+        Controls.AddRange(new Control[] { list, bar, toolbar, menus, bottom });
+
+        DragEnter += (_, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
+        DragDrop += (_, e) => Guard(() =>
+        {
+            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
+            if (!Inside && files.Length == 1 && (Formats.Supported(files[0]) || Directory.Exists(files[0]))) Go(files[0]);
+            else Add(files);
+        });
+        Shown += (_, _) => Guard(() =>
+        {
+            if (!Directory.Exists(directory)) directory = Application.StartupPath;
+            LoadDisk(directory);
+            if (args.Length == 1) Go(args[0]);
+            if (args.Length > 1) Add(args);
+        });
+    }
+
+    void Guard(Action action)
+    {
+        try { action(); }
+        catch (OperationCanceledException) { status.Text = "Cancelled"; }
+        catch (Exception e)
+        {
+            address.Text = LocationText;
+            MessageBox.Show(this, e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+    }
+
+    void Go(string path)
+    {
+        path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Trim().Trim('"')));
+        if (Directory.Exists(path)) LoadDisk(path);
+        else if (File.Exists(path)) OpenArchive(path);
+        else
+        {
+            string parent = Path.GetDirectoryName(path);
+            while (parent != null && !File.Exists(parent)) parent = Path.GetDirectoryName(parent);
+            if (parent == null || !Formats.Supported(parent)) throw new DirectoryNotFoundException(path);
+            string folder = Paths.Member(path.Substring(parent.Length + 1));
+            OpenArchive(parent, folder);
+        }
+    }
+
+    void LoadDisk(string path, string select = null)
+    {
+        var folder = new DirectoryInfo(path);
+        var next = new List<Member>();
+        foreach (var item in folder.EnumerateFileSystemInfos())
+        {
+            if (!settings.Hidden && (item.Attributes & (FileAttributes.Hidden | FileAttributes.System)) != 0) continue;
+            next.Add(new Member { Key = item.FullName, Folder = item is DirectoryInfo,
+                Size = item is FileInfo file ? file.Length : 0, Modified = item.LastWriteTime });
+        }
+        directory = folder.FullName;
+        archive = null;
+        members.Clear();
+        prefix = "";
+        rows = next;
+        Render(new[] { select });
+    }
+
+    void OpenArchive(string path, string folder = "", string select = null)
+    {
+        var entries = WithPassword(() => Dialog.Run(this, "Reading archive", new ArchiveReader(path, password).List));
+        directory = Path.GetDirectoryName(path);
+        archive = path;
+        members = entries;
+        if (folder != "" && !members.Any(m => Paths.Within(m.Key, folder) && (m.Folder || !Paths.Same(m.Key, folder))))
+            folder = "";
+        ShowFolder(folder, select);
+    }
+
+    internal static List<Member> Children(IEnumerable<Member> entries, string folder)
+    {
+        var children = new Dictionary<string, Member>(StringComparer.OrdinalIgnoreCase);
+        foreach (var item in entries)
+        {
+            if (folder != "" && (!Paths.Within(item.Key, folder) || Paths.Same(item.Key, folder))) continue;
+            int slash = item.Key.IndexOf('/', folder == "" ? 0 : folder.Length + 1);
+            if (slash < 0) children[item.Key] = item;
+            else
+            {
+                string key = item.Key.Substring(0, slash);
+                if (!children.ContainsKey(key)) children.Add(key, new Member { Key = key, Folder = true });
+            }
+        }
+        return children.Values.ToList();
+    }
+
+    void ShowFolder(string folder, string select = null)
+    {
+        prefix = folder;
+        rows = Children(members, folder);
+        Render(new[] { select });
+    }
+
+    void Render(string[] selected)
+    {
+        address.Text = LocationText;
+        Text = (Inside ? Path.GetFileName(archive) : directory) + "  –  FreeRAR";
+        toolbar.Visible = !settings.HideToolbar;
+        list.View = settings.ListView ? View.List : View.Details;
+        object Value(Member m) => sort switch
+        {
+            1 => m.Size, 2 => m.Packed, 3 => m.Kind, 4 => m.Modified, 5 => m.Crc, _ => m.Name
+        };
+        var groups = rows.OrderByDescending(m => m.Folder);
+        var ordered = descending ? groups.ThenByDescending(Value) : groups.ThenBy(Value);
+        var selection = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
+        updating = true;
+        list.BeginUpdate();
+        try
+        {
+            list.Items.Clear();
+            if (Inside || Directory.GetParent(directory) != null) list.Items.Add(new ListViewItem("..", 3));
+            list.Columns[0].Width = (Inside ? 298 : 365) * DeviceDpi / 96;
+            list.Columns[2].Width = Inside ? 106 * DeviceDpi / 96 : 0;
+            list.Columns[5].Width = Inside ? 96 * DeviceDpi / 96 : 0;
+            for (int i = 0; i < list.Columns.Count; i++)
+            {
+                var col = list.Columns[i];
+                col.Text = col.Text.Split(' ')[0] + (sort == i ? (descending ? "  ▾" : "  ▴") : "");
+            }
+            foreach (var m in ordered)
+            {
+                var item = new ListViewItem(new[] { m.Name, m.Folder ? "" : m.Size.ToString("N0"),
+                    m.Packed > 0 ? m.Packed.ToString("N0") : "", m.Kind + (m.Encrypted ? " (locked)" : ""),
+                    m.Modified?.ToLocalTime().ToString("g") ?? "", m.Crc?.ToString("X8") ?? "" },
+                    m.Folder ? 1 : Formats.Supported(m.Name) ? 2 : 0) { Tag = m, ToolTipText = m.Key };
+                list.Items.Add(item);
+                if (selection.Contains(m.Key)) item.Selected = item.Focused = true;
+            }
+        }
+        finally { list.EndUpdate(); updating = false; }
+        if (list.SelectedItems.Count != 0) list.SelectedItems[0].EnsureVisible();
+        list.Focus();
+        Status();
+    }
+
+    void Status()
+    {
+        var selected = Selection;
+        status.Text = selected.Length == 0 ? (Inside ? "Archive  •  " + Path.GetFileName(archive) : "Ready")
+            : $"{selected.Length:N0} selected   •   {selected.Sum(m => m.Size):N0} bytes";
+        int folders = rows.Count(m => m.Folder);
+        totals.Text = $"   {folders:N0} folders   •   {rows.Count - folders:N0} files   •   {rows.Sum(m => m.Size):N0} bytes   ";
+    }
+
+    void RefreshView()
+    {
+        if (Inside) OpenArchive(archive, prefix);
+        else LoadDisk(directory);
+    }
+
+    void ActivateItem()
+    {
+        if (list.FocusedItem == null) return;
+        if (list.FocusedItem.Tag is not Member m) { Up(); return; }
+        if (m.Folder)
+        {
+            if (Inside) ShowFolder(m.Key);
+            else LoadDisk(m.Key);
+        }
+        else if (!Inside && Formats.Supported(m.Key)) OpenArchive(m.Key);
+        else Preview(m);
+    }
+
+    void Up()
+    {
+        if (Inside && prefix != "") ShowFolder(Paths.Parent(prefix), prefix);
+        else if (Inside) LoadDisk(directory, archive);
+        else if (Directory.GetParent(directory) is DirectoryInfo parent) LoadDisk(parent.FullName, directory);
+    }
+}
