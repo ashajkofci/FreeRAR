@@ -12,6 +12,9 @@ Icon "..\src\FreeRAR.ico"
 UninstallIcon "..\src\FreeRAR.ico"
 BrandingText "FreeRAR  ${VERSION}"
 AutoCloseWindow true
+!ifdef SIGN_CERT
+    !uninstfinalize '"${SIGN_TOOL}" sign /fd SHA256 /sha1 ${SIGN_CERT} "%1"' = 0
+!endif
 ShowInstDetails nevershow
 !ifdef VERIFY
     OutFile "..\artifacts\verify-setup.exe"
@@ -113,7 +116,11 @@ Function .onInit
     ${IfNot} ${Silent}
         InitPluginsDir
         SetOutPath "$PLUGINSDIR"
+!ifdef SIGN_CERT
+        File "..\artifacts\signed\FreeRAR.Welcome.exe"
+!else
         File "..\setup\bin\Release\net48\FreeRAR.Welcome.exe"
+!endif
         ClearErrors
         ExecWait '"$PLUGINSDIR\FreeRAR.Welcome.exe" "$PLUGINSDIR\options.ini" "$EXEPATH"' $0
         ${If} ${Errors}
@@ -164,6 +171,8 @@ Section "FreeRAR"
     ${EndIf}
     SetOverwrite on
     !include "..\artifacts\install-files.nsh"
+    ; Earlier versions shipped this template as a separate file.
+    Delete "$INSTDIR\FreeRAR.Sfx.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
 !ifndef VERIFY
     ${If} $Machine != ""

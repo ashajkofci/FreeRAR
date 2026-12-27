@@ -1,4 +1,4 @@
-# FreeRAR 0.3.6 feature comparison
+# FreeRAR 0.3.7 feature comparison
 
 The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, extraction, settings, SFX, integration and the wizard. Public references include the [interface guide](https://techshelps.github.io/WinRAR/html/HELPInterfaceIntro.htm), [File](https://documentation.help/WinRAR/HELPFileMenu.htm), [Commands](https://documentation.help/WinRAR/HELPCommandsMenu.htm), [Tools](https://documentation.help/WinRAR/HELPToolsMenu.htm), [screenshots](https://www.win-rar.com/partners/affiliates/index.php?afid=500) and [product overview](https://www.win-rar.com/products-winrar.html).
 
@@ -27,7 +27,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 - Extend read coverage for CAB, ISO, LZH, UUE, legacy split naming and unusual ZIPX methods. Add independent test fixtures for the additional readers.
 - Extend search to file contents, archive-recursive disk searches, drag-out to Explorer and in-place editing of nested archives.
 - Extend archival metadata handling, encrypted edits, per-file time and permission controls, recovery volumes and advanced filters.
-- Add Windows 11 compact menu integration, broader DPI and accessibility testing, and release signing.
+- Add Windows 11 compact menu integration, broader DPI and accessibility testing, and publicly trusted Windows signing.
 
 ## Engineering references
 

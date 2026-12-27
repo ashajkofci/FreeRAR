@@ -50,6 +50,9 @@ if ((Get-Item -LiteralPath "HKCU:\$associations").GetValueNames().Count -ne 6) {
 & "$PSScriptRoot\..\tests\bin\Release\net48\FreeRAR.Tests.exe" --installed-bindings
 if ($LASTEXITCODE) { throw 'Per-user extension or confirmation status check failed.' }
 
+if ($env:RELEASE_TAG -or (Test-Path "$PSScriptRoot\..\artifacts\signed\FreeRAR.pem")) {
+    & "$PSScriptRoot\Test-Signing.ps1" -Setup $setup[0].FullName -Shared $shared -Personal $personal
+}
 foreach ($dir in @($shared, $personal)) {
     Invoke-ScopeTestProcess "$dir\Uninstall.exe" @('/S')
     for ($i = 0; $i -lt 100 -and (Test-Path -LiteralPath $dir); $i++) { Start-Sleep -Milliseconds 200 }

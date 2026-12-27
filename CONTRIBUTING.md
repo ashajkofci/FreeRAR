@@ -54,6 +54,6 @@ $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup
 git tag -a "v$version" -m "FreeRAR $version" && git push origin "refs/tags/v$version"
 ```
 
-The [Windows installers workflow](https://github.com/ashajkofci/FreeRAR/actions/workflows/windows.yml) publishes the installer, portable ZIP and SHA-256 checksums after the build and installation tests pass. Branch pushes and pull requests only build and test.
+The [Windows installers workflow](https://github.com/ashajkofci/FreeRAR/actions/workflows/windows.yml) signs and verifies the packages, records [GitHub build attestations](docs/SIGNING.md), then publishes the installer, portable ZIP and SHA-256 checksums. A push to `master` tests the signing path without publishing. Pull requests and other branches only build and test. To test packaging locally, run `.\build.ps1 -Sign` with the Windows SDK installed. This creates a temporary code-signing identity for the build and removes its private key on completion.
 
-To publish an older tag or retry a failed release, choose **Run workflow** on `master` and enter the existing tag in **release_tag**. Leave it blank for a build only. Published releases are left unchanged. If a draft exists, inspect its assets before publishing or retrying.
+To retry a failed release, choose **Run workflow** on `master` and enter an existing tag from version 0.3.7 onward in **release_tag**. Leave it blank for a build only. Published releases are left unchanged. If a draft exists, inspect its assets before publishing or retrying.

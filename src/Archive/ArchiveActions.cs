@@ -84,7 +84,8 @@ internal static class ArchiveActions
         {
             using (var file = new FileStream(temp, FileMode.CreateNew, FileAccess.ReadWrite))
             {
-                using var stub = File.OpenRead(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "FreeRAR.Sfx.exe"));
+                // The user's new executable must not inherit the release signature.
+                using var stub = typeof(ArchiveActions).Assembly.GetManifestResourceStream("FreeRAR.Sfx.exe");
                 stub.CopyTo(file);
                 using (var zip = new ZipArchive(file, ZipArchiveMode.Create, true, Encoding.UTF8))
                     reader.CopyToZip(zip, job);
