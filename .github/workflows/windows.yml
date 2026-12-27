@@ -96,6 +96,7 @@ jobs:
 
   release:
     needs: windows
+    environment: freerar-releases
     if: >-
       (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
       (github.event_name == 'workflow_dispatch' && inputs.release_tag != '')
@@ -135,8 +136,34 @@ jobs:
           tr -d '\r' < SignedBinaries.sha256 > subjects.sha256
           printf '%s\n' FreeRAR.exe freerar-engine.exe FreeRAR.Shell.dll FreeRAR.Welcome.exe Uninstall.exe |
             sort | diff - <(cut -c67- subjects.sha256 | sort)
+          gh api "repos/$GITHUB_REPOSITORY/contents/src/UpdateKey.xml?ref=$BUILT_COMMIT" --jq .content | base64 --decode > update-key.xml
           sha256sum --binary "$setup" "$portable" SHA256SUMS.txt | sed 's/ \*/  /' >> subjects.sha256
           echo "publish=true" >> "$GITHUB_OUTPUT"
+      - name: Sign update checksums and verify against the tagged application's public key
+        if: steps.verify.outputs.publish == 'true'
+        working-directory: packages
+        shell: pwsh
+        env:
+          UPDATE_KEY: ${{ secrets.FREERAR_UPDATE_SIGNING_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $private = [Security.Cryptography.RSA]::Create()
+          $public = [Security.Cryptography.RSA]::Create()
+          try {
+            $private.ImportPkcs8PrivateKey([Convert]::FromBase64String($env:UPDATE_KEY), [ref]$null)
+            $public.FromXmlString((Get-Content -LiteralPath update-key.xml -Raw))
+            $manifest = [IO.File]::ReadAllBytes((Resolve-Path SHA256SUMS.txt).Path)
+            $sha = [Security.Cryptography.HashAlgorithmName]::SHA256
+            $padding = [Security.Cryptography.RSASignaturePadding]::Pkcs1
+            $signature = $private.SignData($manifest, $sha, $padding)
+            if (!$public.VerifyData($manifest, $signature, $sha, $padding)) { throw 'Incorrect update signing key.' }
+            $output = Join-Path $PWD 'SHA256SUMS.txt.sig'
+            [IO.File]::WriteAllBytes($output, $signature)
+            "$((Get-FileHash $output).Hash.ToLowerInvariant())  SHA256SUMS.txt.sig" >> subjects.sha256
+          } finally {
+            $private.Dispose()
+            $public.Dispose()
+          }
       - name: Sign build provenance for all release files and FreeRAR binaries
         if: steps.verify.outputs.publish == 'true'
         uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
@@ -156,4 +183,4 @@ jobs:
           gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --title "FreeRAR $RELEASE_TAG" --generate-notes \
             --notes "Windows x64 · .NET Framework 4.8 or later. Choose the installer or the portable ZIP. FreeRAR uses a self-signed certificate, so Windows may show Unknown publisher. [Verify these downloads with GitHub](https://github.com/$GITHUB_REPOSITORY/blob/$RELEASE_TAG/docs/SIGNING.md)." \
-            "$setup" "$portable" SHA256SUMS.txt
+            "$setup" "$portable" SHA256SUMS.txt SHA256SUMS.txt.sig

@@ -96,6 +96,9 @@ internal static class Program
                 Assert(RarEngine.WorkerCount(4, 8UL << 30, "2") == 2);
                 Assert(RarEngine.WorkerCount(1, 8UL << 30, "8") == 1);
             });
+            Check("stable GitHub updates, cadence and scope", UpdateTests.Releases);
+            Check("signed update integrity, wrong keys and replay", UpdateTests.Signatures);
+            Check("update settings survive upgrades", () => UpdateTests.SettingsRoundTrip(Root));
             foreach (var suffix in new[] { ".7z", ".zip" })
                 Check("parallel blocks, metadata and cancellation " + suffix, () =>
                 {
@@ -203,6 +206,10 @@ internal static class Program
                                 lang.Code + " clipped extraction label " + label.Text);
                         var prefs = new Settings { Language = lang.Code, BackgroundExtraction = true };
                         using var settings = new Preferences(prefs);
+                        var auto = settings.Controls.OfType<System.Windows.Forms.GroupBox>().Single().Controls
+                            .OfType<System.Windows.Forms.CheckBox>().Single(b => b.Text == L.T("Check for updates automatically"));
+                        Assert(auto.Checked && System.Windows.Forms.TextRenderer.MeasureText(auto.Text, auto.Font).Width < auto.Width - 17, lang.Code);
+                        Assert(string.Format(L.T("Update to {0} and restart"), "1.2.3").Contains("1.2.3"), lang.Code);
                         var combo = (System.Windows.Forms.ComboBox)settings.Controls.Find("Language", true).Single();
                         Assert(!combo.Parent.Controls.OfType<System.Windows.Forms.Label>()
                             .Any(label => label.Bounds.IntersectsWith(combo.Bounds)), "Language label overlaps the selector");

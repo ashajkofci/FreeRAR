@@ -17,10 +17,10 @@ foreach ($path in @($shared, $personal, $start, $desktop, $userStart)) {
     if (Test-Path -LiteralPath $path) { throw "Unexpected pre-existing path $path" }
 }
 
-function Invoke-ScopeTestProcess([string]$File, [string[]]$Options) {
+function Invoke-ScopeTestProcess([string]$File, [string[]]$Options, [int]$Expected = 0) {
     $proc = Start-Process -FilePath $File -ArgumentList $Options -WindowStyle Hidden -PassThru
     if (!$proc.WaitForExit(60000)) { throw "Timeout running $File" }
-    if ($proc.ExitCode -ne 0) { throw "$File returned $($proc.ExitCode)" }
+    if ($proc.ExitCode -ne $Expected) { throw "$File returned $($proc.ExitCode), expected $Expected" }
 }
 
 function Confirm-ScopePath([string]$Path, [bool]$Present) {
@@ -49,6 +49,39 @@ Confirm-ScopePath "HKCU:\$uninstall" $true
 if ((Get-Item -LiteralPath "HKCU:\$associations").GetValueNames().Count -ne 6) { throw 'User registration changed.' }
 & "$PSScriptRoot\..\tests\bin\Release\net48\FreeRAR.Tests.exe" --installed-bindings
 if ($LASTEXITCODE) { throw 'Per-user extension or confirmation status check failed.' }
+
+# Seed non-default preferences and verify that updates don't rerun registration.
+$prefs = Join-Path $env:LOCALAPPDATA 'FreeRAR\settings.xml'
+New-Item -ItemType Directory -Path (Split-Path $prefs) -Force | Out-Null
+'<Settings><Language>fr</Language><Format>.zip</Format><CheckForUpdates>false</CheckForUpdates><BackgroundExtraction>true</BackgroundExtraction><Favorites><string>C:\Photos</string></Favorites><Profiles><CompressionProfile><Name>Backup</Name><Format>.rar</Format><Method>Best</Method></CompressionProfile></Profiles></Settings>' |
+    Set-Content -LiteralPath $prefs -Encoding utf8NoBOM
+$hash = (Get-FileHash -LiteralPath $prefs).Hash
+$version = ([xml](Get-Content "$PSScriptRoot\..\Directory.Build.props" -Raw)).Project.PropertyGroup.Version
+foreach ($scope in 'user','machine') {
+    $key = if ($scope -eq 'user') { "HKCU:\$uninstall" } else { "HKLM:\$uninstall.AllUsers" }
+    Set-ItemProperty -LiteralPath $key -Name DisplayVersion -Value '0.0.1'
+    Invoke-ScopeTestProcess $setup[0].FullName @('/S', "/UPDATE=$scope")
+    if ((Get-ItemPropertyValue -LiteralPath $key -Name DisplayVersion) -ne $version -or
+        (Get-FileHash -LiteralPath $prefs).Hash -ne $hash) { throw "Failed to preserve $scope settings" }
+}
+if (((Get-Item -LiteralPath "HKLM:\$associations").GetValueNames() | Sort-Object) -join ',' -ne '.7z,.rar' -or
+    (Get-Item -LiteralPath "HKCU:\$associations").GetValueNames().Count -ne 6) { throw 'Update changed associations' }
+foreach ($path in @($desktop, $start, $userStart, "HKCU:\$menu", "HKLM:\$menu")) { Confirm-ScopePath $path $true }
+
+$portable = Join-Path $env:RUNNER_TEMP ('Portable FreeRAR ' + [guid]::NewGuid().ToString('N'))
+Expand-Archive -LiteralPath ($setup[0].FullName -replace '-setup\.exe$', '-windows.zip') -DestinationPath $portable
+$old = Join-Path $portable 'FreeRAR.exe'
+Set-Content -LiteralPath $old -Value 'prior copy'
+Set-Content -LiteralPath "$portable\notes.txt" -Value 'keep'
+$lock = [IO.File]::OpenRead("$portable\FreeRAR.Shell.dll")
+try { Invoke-ScopeTestProcess $setup[0].FullName @('/S','/UPDATE=portable',"/D=$portable") 2 }
+finally { $lock.Dispose() }
+if ((Get-Content -LiteralPath $old) -ne 'prior copy') { throw 'Failed update did not roll back' }
+Invoke-ScopeTestProcess $setup[0].FullName @('/S','/UPDATE=portable',"/D=$portable")
+if ((Get-FileHash $old).Hash -ne (Get-FileHash "$personal\FreeRAR.exe").Hash -or
+    (Get-Content "$portable\notes.txt") -ne 'keep') { throw 'Portable update failed' }
+Confirm-ScopePath "$portable\Uninstall.exe" $false
+'PASS upgrade both installation scopes and portable copy, preserve settings, rollback on locked file'
 
 if ($env:RELEASE_TAG -or (Test-Path "$PSScriptRoot\..\artifacts\signed\FreeRAR.pem")) {
     & "$PSScriptRoot\Test-Signing.ps1" -Setup $setup[0].FullName -Shared $shared -Personal $personal

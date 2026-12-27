@@ -19,6 +19,7 @@ public sealed class Settings
 {
     public string Language = L.Auto;
     public string Format = ".rar";
+    public bool CheckForUpdates = true;
     public bool Hidden, ListView, HideToolbar, FolderTree, DarkList, BackgroundExtraction;
     public List<CompressionProfile> Profiles = new();
     public List<string> Favorites = new();
@@ -69,9 +70,9 @@ public sealed class Settings
 
 internal sealed class Preferences : Dialog
 {
-    public Preferences(Settings settings) : base(L.T("Settings"), 484, 324)
+    public Preferences(Settings settings) : base(L.T("Settings"), 484, 356)
     {
-        var group = Put(this, new GroupBox { Text = L.T("General") }, 12, 10, 460, 258);
+        var group = Put(this, new GroupBox { Text = L.T("General") }, 12, 10, 460, 290);
         Caption(group, L.T("Default archive format"), 16, 28, 234);
         string[] formats = { ".7z", ".zip", ".rar", ".tar", ".tar.gz" };
         var type = Choices(group, formats, Array.IndexOf(formats, settings.Format), 258, 24, 180);
@@ -84,6 +85,8 @@ internal sealed class Preferences : Dialog
         var list = Put(group, new CheckBox { Text = L.T("Use compact list view"), Checked = settings.ListView }, 16, 171, 420);
         var background = Put(group, new CheckBox { Text = L.T("Background extraction"),
             Checked = settings.BackgroundExtraction }, 16, 203, 420);
+        var updates = Put(group, new CheckBox { Text = L.T("Check for updates automatically"),
+            Checked = settings.CheckForUpdates }, 16, 235, 428);
         Footer().Click += (_, _) =>
         {
             settings.Language = L.Selection(language);
@@ -91,6 +94,7 @@ internal sealed class Preferences : Dialog
             settings.Hidden = hidden.Checked;
             settings.ListView = list.Checked;
             settings.BackgroundExtraction = background.Checked;
+            settings.CheckForUpdates = updates.Checked;
             settings.HideToolbar = !bar.Checked;
         };
     }

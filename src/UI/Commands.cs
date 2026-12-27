@@ -14,6 +14,7 @@ internal sealed partial class MainForm
     {
         string previous = L.Code;
         L.Use(settings.Language);
+        RefreshUpdateLink();
         if (previous == L.Code) { RefreshView(); return; }
         foreach (var window in Application.OpenForms.OfType<MainForm>().ToArray())
         {
@@ -180,8 +181,9 @@ internal sealed partial class MainForm
             Render(KeysSelected);
         });
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
+        Command(help.DropDownItems, "Check for updates…", Keys.None, CheckForUpdates).Enabled = nestedPath == null;
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.3.7\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            "FreeRAR 0.3.8\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
             L.T("This project is independent of RARLAB and win.rar GmbH.") +
             "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));

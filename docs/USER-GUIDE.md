@@ -46,6 +46,16 @@ In FreeRAR's file browser, select the files or folders and click **Add**. Use **
 
 Click **Test** to check the contents for errors. If a multipart archive is incomplete, get the missing parts before trying a repair. **Tools → Repair archive…** can use recovery data in a RAR or save readable files to a separate ZIP. Repair cannot guarantee recovery. Keep the original until you have checked the recovered files.
 
+## Update FreeRAR
+
+Open **Help → Check for updates…** to check immediately. If a newer version is available, confirm the update. When FreeRAR finds an update during startup, click **Update to … and restart** in the status bar. Close other FreeRAR windows and let any archive operations finish first.
+
+The updater checks the [release signature](SIGNING.md) before installation. It keeps your language, favorites, compression profiles, Explorer commands, shortcuts and file associations. An all-users installation still needs administrator approval. Portable copies update in their current folder without registering with Windows. Keep the folder writable. You may need to reopen the app yourself if you started it as administrator.
+
+Automatic checks are on by default. At startup FreeRAR asks GitHub for the latest stable release and caches the version for 24 hours. It sends the app version as part of the request. It does not send archive names, files or preferences. No installer is downloaded until you choose to update. Turn checks off under **Options → Settings → Check for updates automatically**.
+
+If verification fails, FreeRAR stops before running the installer. Retry later or check the [official release page](https://github.com/ashajkofci/FreeRAR/releases/latest). Versions through 0.3.7 require a manual upgrade to get this feature.
+
 ## Windows settings
 
 The installer defaults to your account. Select **Install for all users** to share the program and Explorer commands with everyone on the PC. Windows may request administrator approval. Each person keeps their own settings, language and default apps.

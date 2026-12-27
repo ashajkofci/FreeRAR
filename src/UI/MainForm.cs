@@ -116,7 +116,10 @@ internal sealed partial class MainForm : Form
         address.SelectionChangeCommitted += (_, _) => BeginInvoke(new Action(() => Guard(() => Go(address.Text))));
         foreach (var drive in DriveInfo.GetDrives()) address.Items.Add(drive.Name);
         var bottom = new StatusStrip { Padding = new Padding(6,1,16,1) };
-        bottom.Items.AddRange(new ToolStripItem[] { status, totals });
+        bottom.Items.AddRange(new ToolStripItem[] { updateLink, status, totals });
+        updateLink.Click += (_, _) => Guard(InstallUpdate);
+        if (parentFolder == null && (args.Length <= 1 || args[0] == "--open"))
+            Shown += (_, _) => CheckAutomatically();
         Controls.AddRange(new Control[] { list, tree, bar, toolbar, menus, bottom });
         tree.ImageList = icons;
         tree.ImageIndex = tree.SelectedImageIndex = 1;

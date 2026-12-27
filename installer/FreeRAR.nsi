@@ -59,6 +59,7 @@ Var Machine
 Var UninstallKey
 
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\FreeRAR"
+!include "Update.nsh"
 
 ; A machine install is a separate, elevated run of this same installer.
 ; Its destination and command are fixed. Never read the user's INI here.
@@ -108,6 +109,13 @@ Function .onInit
     StrCpy $UninstallKey "${UNINSTALL}"
     ${GetParameters} $1
     ClearErrors
+    ${GetOptions} $1 "/UPDATE=" $UpdateMode
+    ${IfNot} ${Errors}
+        Call InitUpdate
+        Return
+    ${EndIf}
+    StrCpy $UpdateMode ""
+    ClearErrors
     ${GetOptions} $1 "/ALLUSERS=" $0
     ${IfNot} ${Errors}
         Call MachineInstall
@@ -156,9 +164,14 @@ Function .onInit
 FunctionEnd
 
 Section "FreeRAR"
-    SetOutPath "$INSTDIR"
+    ${If} $UpdateMode != ""
+        Call StageUpdate
+    ${Else}
+        SetOutPath "$INSTDIR"
+    ${EndIf}
     ; Explorer can keep a previously loaded handler mapped until its next restart.
-    ${If} ${FileExists} "$INSTDIR\FreeRAR.Shell.dll"
+    ${If} $UpdateMode == ""
+    ${AndIf} ${FileExists} "$INSTDIR\FreeRAR.Shell.dll"
         ClearErrors
         GetTempFileName $0 "$INSTDIR"
         ${IfNot} ${Errors}
@@ -171,6 +184,10 @@ Section "FreeRAR"
     ${EndIf}
     SetOverwrite on
     !include "..\artifacts\install-files.nsh"
+    ${If} $UpdateMode != ""
+        Call ApplyUpdate
+        Goto finished
+    ${EndIf}
     ; Earlier versions shipped this template as a separate file.
     Delete "$INSTDIR\FreeRAR.Sfx.exe"
     WriteUninstaller "$INSTDIR\Uninstall.exe"
@@ -207,6 +224,7 @@ Section "FreeRAR"
         SetErrorLevel 2
     ${EndIf}
 !endif
+    finished:
 SectionEnd
 
 Function un.onInit

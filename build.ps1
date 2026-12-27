@@ -62,6 +62,7 @@ try {
     if (!$PortableOnly) {
         $compiler = if ($env:MAKENSIS) { $env:MAKENSIS } else { (Get-Command makensis.exe).Source }
         $paths | ForEach-Object { 'File "' + $_ + '"' } | Set-Content artifacts/install-files.nsh -Encoding UTF8
+        $paths | ForEach-Object { '!insertmacro ${UpdateAction} "' + [IO.Path]::GetFileName($_) + '"' } | Set-Content artifacts/update-files.nsh -Encoding UTF8
         $paths | ForEach-Object { 'Delete "$INSTDIR\' + [IO.Path]::GetFileName($_) + '"' } | Set-Content artifacts/remove-files.nsh -Encoding UTF8
         & $compiler /V2 "/DVERSION=$version" @signOptions installer/FreeRAR.nsi
         if ($LASTEXITCODE) { throw 'Installer compilation failed.' }

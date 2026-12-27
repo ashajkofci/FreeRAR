@@ -2,14 +2,20 @@
 
 FreeRAR is a free Windows app for opening, unpacking and creating **RAR, ZIP, 7Z, TAR, TAR.GZ and GZ** files. It’s open source and works offline. You don’t need WinRAR or 7-Zip.
 
-## Download FreeRAR 0.3.7
+## Download FreeRAR 0.3.8
 
 | Choose a download | What to do next |
 | --- | --- |
-| **[Windows installer](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.7/FreeRAR-0.3.7-setup.exe)** (recommended) | Run the installer, choose the file types to open with FreeRAR and click **Install**. Keep **Add to File Explorer** checked for right-click shortcuts. |
-| [Portable ZIP](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.7/FreeRAR-0.3.7-windows.zip) (no installation) | Right-click the ZIP, choose **Extract All**, then run **FreeRAR.exe** from the extracted folder. Keep the files together. |
+| **[Windows installer](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.8/FreeRAR-0.3.8-setup.exe)** (recommended) | Run the installer, choose the file types to open with FreeRAR and click **Install**. Keep **Add to File Explorer** checked for right-click shortcuts. |
+| [Portable ZIP](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.8/FreeRAR-0.3.8-windows.zip) (no installation) | Right-click the ZIP, choose **Extract All**, then run **FreeRAR.exe** from the extracted folder. Keep the files together. |
 
 FreeRAR runs on 64-bit Windows 10 and 11 (x64) with .NET Framework 4.8 or 4.8.1. FreeRAR signs its own programs with a self-signed certificate, so Windows may still show **Unknown publisher**. [Verify your download with GitHub](https://github.com/ashajkofci/FreeRAR/blob/master/docs/SIGNING.md). [Check for a newer release](https://github.com/ashajkofci/FreeRAR/releases/latest).
+
+## Update FreeRAR
+
+Starting with 0.3.8, FreeRAR checks GitHub for updates when you open the app, up to once a day. Click **Update to … and restart** at the bottom of the window. FreeRAR verifies the signed download before installing and keeps your settings, favorites and compression profiles.
+
+Choose **Help → Check for updates…** to check now. Turn automatic checks off in **Options → Settings**. If you have an older version, download 0.3.8 above once to get the updater.
 
 ## Unpack a RAR or ZIP file
 
