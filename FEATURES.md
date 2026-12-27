@@ -1,4 +1,4 @@
-# FreeRAR 0.3.8 feature comparison
+# FreeRAR 0.3.9 feature comparison
 
 The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, extraction, settings, SFX, integration and the wizard. Public references include the [interface guide](https://techshelps.github.io/WinRAR/html/HELPInterfaceIntro.htm), [File](https://documentation.help/WinRAR/HELPFileMenu.htm), [Commands](https://documentation.help/WinRAR/HELPCommandsMenu.htm), [Tools](https://documentation.help/WinRAR/HELPToolsMenu.htm), [screenshots](https://www.win-rar.com/partners/affiliates/index.php?afid=500) and [product overview](https://www.win-rar.com/products-winrar.html).
 
@@ -19,6 +19,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 | Extract dialog | Destination tree, create folders, replace/update/freshen, ask/skip/rename, flatten, filters, time preservation and Explorer display | Unsupported link types, duplicate names and unsafe Windows paths are rejected. |
 | Parallel processing | ZIP entry and large-file compression, LZMA2 blocks, RAR workspace scheduling, small-file output | The decoder still consumes solid streams in order. Overwrites and flattened output stay ordered. |
 | Background extraction | Start in the notification area or move a running extraction there. Restore, pause, continue or cancel from the tray. | Pause is cooperative. The window shows current file and overall progress, speed, elapsed time and estimated time left. Streamed totals are approximate. Separate processes can run concurrently. |
+| Drag and drop | Open an archive on the toolbar or address bar. Drop files into the current archive folder or copy selected files and folders out to Explorer. | Copy only. Dragging out uses temporary space. Targets must support Windows file drops. |
 | Explorer | Per-user or administrator-approved all-users setup, verified file associations and direct native commands for single and multiple selections | Send to is per-user only. Windows retains control over defaults. Windows 11 exposes the classic menu under Show more options. |
 | Self-extracting archives | Standalone interactive ZIP extractor with integrity verification | No embedded setup scripts, silent execution, custom logos or RAR-format SFX. |
 | Automation | Command targets for Explorer, direct path opening, build script, tests and Windows CI | Does not implement WinRAR's full command-line language, configuration syntax or scripting. Email drafts require a compatible MAPI desktop client. |
@@ -26,7 +27,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 ## Remaining compatibility work
 
 - Extend read coverage for CAB, ISO, LZH, UUE, legacy split naming and unusual ZIPX methods. Add independent test fixtures for the additional readers.
-- Extend search to file contents, archive-recursive disk searches, drag-out to Explorer and in-place editing of nested archives.
+- Extend search to file contents, archive-recursive disk searches and in-place editing of nested archives.
 - Extend archival metadata handling, encrypted edits, per-file time and permission controls, recovery volumes and advanced filters.
 - Add Windows 11 compact menu integration, broader DPI and accessibility testing, and publicly trusted Windows signing.
 

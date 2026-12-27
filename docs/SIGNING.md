@@ -9,11 +9,11 @@ Download the installer or portable ZIP from [FreeRAR releases](https://github.co
 Run the command for the file you downloaded. Change the version in the filename for newer releases.
 
 ```powershell
-gh attestation verify .\FreeRAR-0.3.7-setup.exe --repo ashajkofci/FreeRAR --signer-workflow ashajkofci/FreeRAR/.github/workflows/windows.yml
+gh attestation verify .\FreeRAR-0.3.9-setup.exe --repo ashajkofci/FreeRAR --signer-workflow ashajkofci/FreeRAR/.github/workflows/windows.yml
 ```
 
 ```powershell
-gh attestation verify .\FreeRAR-0.3.7-windows.zip --repo ashajkofci/FreeRAR --signer-workflow ashajkofci/FreeRAR/.github/workflows/windows.yml
+gh attestation verify .\FreeRAR-0.3.9-windows.zip --repo ashajkofci/FreeRAR --signer-workflow ashajkofci/FreeRAR/.github/workflows/windows.yml
 ```
 
 Check that verification succeeds for **ashajkofci/FreeRAR**. If verification fails, stop and check the filename, version and download source. GitHub's [attestation guide](https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations) explains what this check proves.

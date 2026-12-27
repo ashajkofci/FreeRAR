@@ -31,6 +31,16 @@ For more than one archive, select them together in File Explorer. Choose **Extra
 - An **≈** sign means the total is approximate. A moving bar means the size is unknown. Skipped files count toward overall progress without increasing the displayed transfer speed.
 - Cancelling leaves completed files in place. Check available disk space before extracting unfamiliar archives. FreeRAR checks each file beside its destination before the final move. Invalid Windows paths, duplicate names and unsupported links can stop extraction.
 
+## Drag and drop
+
+When browsing your computer in FreeRAR, drop an archive onto the file list to open it. Drop ordinary files or folders there to start a new archive. Drop a folder onto the address bar to browse it instead.
+
+When an archive is open, drop files on its file list to add them to the current folder. This also works for another archive. To open that archive instead, drop it on the toolbar or address bar. You can also copy files between two FreeRAR windows. Nested and encrypted archives are read-only.
+
+Drag a selection from an archive to a File Explorer folder to copy it out. Press **Esc** before releasing the mouse to cancel. FreeRAR prepares temporary copies only after you release over a destination that accepts them. Windows handles conflicts in the destination. Temporary copies normally remain available for up to one minute or until you close the source window. Close any program using a temporary copy before closing FreeRAR.
+
+For large files or limited space on your Windows drive, use **Extract To**. It writes directly to the destination drive. If a program does not accept a drag, extract the files to a folder and open them from there.
+
 ## Create and edit archives
 
 In FreeRAR's file browser, select the files or folders and click **Add**. Use **Browse…** to choose the output file. The **General** tab lets you choose the format and compression method. FreeRAR normally tests the new archive when it finishes.

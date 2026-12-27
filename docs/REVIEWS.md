@@ -1,3 +1,20 @@
+# FreeRAR 0.3.9 review log
+
+## Updater
+
+1. Reviewed startup and manual checks together. A manual check now supersedes a pending automatic check and refreshes the daily cache. Tests cover stale and malformed entries, cancellation and an unavailable cache. Installation still requires verification of the signed manifest and installer.
+2. Tested the signed setup against a separate copy of the published 0.3.8 portable ZIP. An existing folder named README.md could be displaced. The installer now rejects a folder or reparse point where a package file belongs. Repeated the conflict and locked-DLL tests and verified that the original files survived rollback. A successful update matched all 18 package files and kept a personal file.
+3. Reviewed all-users elevation and restart. The initiating process checks the registered version when elevated setup returns. Added a separate [live Windows test](../.github/workflows/test-update.yml) for the published 0.3.8 update link. Run it after a newer release becomes the latest stable download.
+
+## Drag and drop
+
+1. Compared [WinRAR's drop targets](https://documentation.help/WinRAR/HELPWinShellDrag.htm) with the FreeRAR file list, toolbar and address bar. Tested opening an archive, adding to one, read-only targets and self-drops. Only copy operations are offered.
+2. Checked the selection inside a subfolder across RAR, ZIP, 7Z, TAR and TAR.GZ. Verified Unicode names, zero-byte files, empty folders, omitted siblings, an unchanged source archive and a separate GZ stream.
+3. Deferred extraction until a destination accepts the drop. Tested cancellation, an archive changed during the drag, encrypted ZIP and RAR files and declining the password prompt.
+4. Checked copies between archive folders. Opening a dragged archive uses a separate read-only temporary copy. The default destination for a new archive stays outside the temporary source folder.
+5. Reviewed cleanup with delayed readers, locked files and a closing window. Cleanup now retains files added or edited by a recipient and retries locked copies on close.
+6. Exercised the [Windows folder drop target](https://learn.microsoft.com/en-us/windows/win32/api/oleidl/nf-oleidl-idroptarget-dragenter) directly. A 120-cycle stress run included 80 copies and 40 drag leaves across five formats. These are automated shell and control tests without mouse input. The signed Release build passed all 89 checks with interoperability enabled.
+
 # FreeRAR 0.3.8 review log
 
 ## Round 1 · Release identity
