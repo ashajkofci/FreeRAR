@@ -1,3 +1,17 @@
+# FreeRAR 0.3.8 review log
+
+## Round 1 · Release identity
+
+Reviewed the existing per-build Authenticode certificate and added a separate update public key. The release workflow signs the exact SHA256SUMS.txt bytes and checks its signature against the key in the tagged source before publication. The client limits downloads to GitHub HTTPS hosts, accepts only newer stable versions and verifies the signature and versioned installer digest before launch. The tests reject altered manifests, duplicate entries, incorrect versions, damaged installers, invalid redirect targets and mismatched keys.
+
+## Round 2 · Settings and installation scope
+
+Ordinary silent setup would have applied installation defaults again. The update path now stages the package beside the installed files, waits for FreeRAR to exit and replaces only package files. It skips settings, registration and shortcut creation. A locked Explorer DLL triggered rollback in the local portable test. All 18 original files were preserved. An isolated restart test waited for the parent to exit before launching a replacement program.
+
+## Round 3 · Verification
+
+The .NET Framework 4.8 client connected to the public GitHub API using the system TLS defaults. A separate legacy-target test harness initially failed negotiation and was corrected to match the application target. Protected downloads without a manifest signature were rejected. The Release suite passed 74 local checks including interoperability, and the [disposable Windows test](https://github.com/ashajkofci/FreeRAR/actions/runs/52032006892) verified both installation scopes, rollback, portable mode, file associations, shortcuts and an unchanged settings file. Windows controls any administrator consent prompt. The new updater requires a one-time manual upgrade from releases through 0.3.7.
+
 # FreeRAR 0.3.7 review log
 
 ## Round 1 · Signing boundaries
