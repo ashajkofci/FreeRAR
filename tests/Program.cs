@@ -83,6 +83,7 @@ internal static class Program
         {
             if (args.Contains("--stress"))
             {
+                Check("120 native Explorer drag cycles", () => DragTests.Explorer(Path.Combine(Root, "drag-stress"), 120));
                 Check("100 paused RAR cancellations", () => ExtractionTests.CancelPaused(Path.Combine(Root, "cancel"), ".rar", 100));
                 Check("mixed archive concurrency", () => ExtractionTests.Stress(Path.Combine(Root, "stress")));
                 return failed == 0 ? 0 : 1;
@@ -179,6 +180,17 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
+            Check("drag and drop targets, effects and rejected actions", () => DragTests.Routes(Root));
+            Check("drag into file list, toolbar and address bar", () => DragTests.WindowTargets(Path.Combine(Root, "drop-ui")));
+            Check("drag out a GZ stream", () => DragTests.SingleStream(Path.Combine(Root, "drop-gz")));
+            foreach (string ext in new[] { ".rar", ".zip", ".7z", ".tar", ".tar.gz" })
+                Check("drag out selected entries " + ext, () => DragTests.Transfer(Path.Combine(Root, "drag" + ext), ext));
+            Check("cancelled and changed archive drags", () => DragTests.Cancel(Path.Combine(Root, "drag-cancel")));
+            foreach (var ext in new[] { ".rar", ".zip" })
+                Check("password and cancelled drag " + ext, () => DragTests.Protected(Path.Combine(Root, "drag-pass" + ext), ext));
+            Check("drag between archives into a subfolder", () => DragTests.AddToFolder(Path.Combine(Root, "drag-between")));
+            Check("drag cleanup retry and recipient files", () => DragTests.Cleanup(Path.Combine(Root, "drag-cleanup")));
+            Check("twelve native Explorer drops and drag leaves", () => DragTests.Explorer(Path.Combine(Root, "drag-shell")));
             Check("overall progress, filters, skips and time estimates", () => ExtractionTests.Totals(Path.Combine(Root, "totals")));
             Check("overall progress on streaming and indexed formats", () => ExtractionTests.ProgressFormats(Path.Combine(Root, "meters")));
             Check("background, restore, pause, prompt and shell cancel", () => ExtractionTests.Progress(Root));

@@ -183,7 +183,7 @@ internal sealed partial class MainForm
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "Check for updates…", Keys.None, CheckForUpdates).Enabled = nestedPath == null;
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.3.8\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            "FreeRAR 0.3.9\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
             L.T("This project is independent of RARLAB and win.rar GmbH.") +
             "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
@@ -285,7 +285,7 @@ internal sealed partial class MainForm
         }
     }
 
-    void Add(string[] inputs = null, bool create = false, string mailFolder = null)
+    bool Add(string[] inputs = null, bool create = false, string mailFolder = null, bool fromArchiveDrop = false)
     {
         bool editing = Inside && !create;
         if (editing) CheckNested();
@@ -296,16 +296,18 @@ internal sealed partial class MainForm
         if (inputs == null || inputs.Length == 0)
         {
             using var pick = new OpenFileDialog { Multiselect = true, Title = L.T("Select files to add"), InitialDirectory = directory };
-            if (pick.ShowDialog(this) != DialogResult.OK) return;
+            if (pick.ShowDialog(this) != DialogResult.OK) return false;
             inputs = pick.FileNames;
         }
         inputs = inputs.Select(Path.GetFullPath).ToArray();
         string stem = SelectionStem(inputs);
+        if (fromArchiveDrop && !editing)
+            stem = Path.Combine(directory, inputs.Length > 1 ? L.T("Archive") : Path.GetFileName(stem));
         if (mailFolder != null) stem = Path.Combine(mailFolder, Path.GetFileName(stem));
         string initial = editing ? archive : stem + settings.Format;
         if (!editing && inputs.Any(f => Paths.Same(initial, f))) initial = stem + " (new)" + settings.Format;
         using var dialog = new AddDialog(initial, inputs, inputs.Length == 1 && File.Exists(inputs[0]), editing, settings);
-        if (dialog.ShowDialog(this) != DialogResult.OK) return;
+        if (dialog.ShowDialog(this) != DialogResult.OK) return false;
         inputs = dialog.Sources;
         string path = editing ? archive : dialog.Destination;
         if (dialog.Timestamp) path = Formats.Stem(path) + DateTime.Now.ToString("-yyyyMMdd-HHmmss") + Formats.Suffix(path);
@@ -316,8 +318,8 @@ internal sealed partial class MainForm
         bool merge = replace && dialog.Merge;
         if (editing && !replace) throw new IOException(L.T("The open archive no longer exists."));
         if (merge && !Confirm(L.T("Update this archive and replace matching entries?\r\n") + path +
-            EditNotice())) return;
-        if (!merge && replace && !Confirm(L.T("Replace the entire existing archive?\r\n") + path)) return;
+            EditNotice())) return false;
+        if (!merge && replace && !Confirm(L.T("Replace the entire existing archive?\r\n") + path)) return false;
         int level = dialog.Level;
         bool verify = dialog.Verify;
         Dialog.Run(this, L.T("Creating archive"), job =>
@@ -338,11 +340,12 @@ internal sealed partial class MainForm
             else path = ArchiveWriter.Create(path, inputs, job, level, replace, verify, options);
             return true;
         });
-        if (mailFolder != null) { ArchiveMail.Compose(Handle, path); return; }
+        if (mailFolder != null) { ArchiveMail.Compose(Handle, path); return true; }
         if (options.Password != null) password = options.Password;
         if (editing || dialog.OpenAfter) OpenArchive(path, editing ? prefix : "");
         else LoadDisk(Path.GetDirectoryName(path), path);
         status.Text = L.T("Archive saved  •  ") + Path.GetFileName(path);
+        return true;
     }
 
     static string EditNotice() => L.T("\r\n\r\nRebuilding can change compression and other archive metadata.");

@@ -61,7 +61,6 @@ internal sealed partial class MainForm : Form
         }
         ClientSize = new Size(960, 572);
         MinimumSize = new Size(610, 345);
-        AllowDrop = true;
         int ScalePx(int n) => (int)Math.Round(n * DeviceDpi / 96d);
         int icon = ScalePx(18);
         icons.ImageSize = new Size(icon, icon);
@@ -130,13 +129,15 @@ internal sealed partial class MainForm : Form
             Guard(() => { if (Inside) ShowFolder(path); else LoadDisk(path); });
         };
 
-        DragEnter += (_, e) => e.Effect = e.Data.GetDataPresent(DataFormats.FileDrop) ? DragDropEffects.Copy : DragDropEffects.None;
-        DragDrop += (_, e) => Guard(() =>
+        EnableFileDrops(this, false);
+        EnableFileDrops(list, false);
+        EnableFileDrops(toolbar, true);
+        EnableFileDrops(address, true);
+        list.ItemDrag += (_, e) =>
         {
-            if (e.Data.GetData(DataFormats.FileDrop) is not string[] files) return;
-            if (!Inside && files.Length == 1 && (Formats.Supported(files[0]) || Directory.Exists(files[0]))) Go(files[0]);
-            else Add(files);
-        });
+            if (e.Button == MouseButtons.Left && e.Item is ListViewItem { Tag: Member item })
+                Guard(() => DragSelection(item));
+        };
         Shown += (_, _) => Guard(() =>
         {
             if (!Directory.Exists(directory)) directory = Application.StartupPath;
