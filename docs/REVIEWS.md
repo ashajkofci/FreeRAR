@@ -1,3 +1,21 @@
+# FreeRAR 0.3.7 review log
+
+## Round 1 · Signing boundaries
+
+Reviewed packaging order and which files FreeRAR produces. The application, archive engine, Explorer extension and setup helper are signed in a staging directory. NSIS signs the uninstaller before embedding it, and the finished installer is signed last. Dependencies retain their upstream signatures. The app now contains the self-extractor template so user-created executables do not inherit the project's signature.
+
+The Windows release build passed all 71 local checks with `-Interop`, including valid and damaged self-extracting archives. All 18 files shared by the installer and portable ZIP matched. The Authenticode certificate is self-signed, and Windows reported an untrusted root on the test PC, as expected.
+
+## Round 2 · Independent verification
+
+An isolated installation exposed a syntax error in the signature checker. After correction, the clean build passed 68 checks without the optional external tools. The verifier checked all six Authenticode signatures, including the installed uninstaller, against the build's public certificate. Negative controls rejected an unsigned binary and a binary signed by a different build. The isolated uninstall completed and no temporary signing certificate remained in the personal store. No Windows root certificate was installed.
+
+## Round 3 · Release automation
+
+Reviewed workflow permissions, package integrity, manifest handoff, tag checks and rerun behavior. The release job requires the five internal binary names and adds the installer, portable ZIP and SHA256SUMS.txt to the signed provenance statement. Workflow lint passed. Local simulations exercised valid and invalid versions, drafts, existing releases, changed tags, corrupt manifests and missing binary records. Only the valid scenario reached the mock publish step.
+
+See [verification instructions and limitations](SIGNING.md).
+
 # FreeRAR 0.3.6 review log
 
 ## Round 1 · Extraction workflow
