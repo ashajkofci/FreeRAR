@@ -23,6 +23,20 @@ internal class Dialog : Form
         ClientSize = new Size(width, height);
     }
 
+    protected void EnableHelp(Func<string> topic)
+    {
+        HelpButton = true;
+        HelpButtonClicked += (_, e) => { e.Cancel = true; ManualForm.Open(this, topic()); };
+        HelpRequested += (_, e) => { e.Handled = true; ManualForm.Open(this, topic()); };
+    }
+
+    protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+    {
+        if (keyData != Keys.F1 || !HelpButton) return base.ProcessCmdKey(ref msg, keyData);
+        OnHelpRequested(new HelpEventArgs(Point.Empty));
+        return true;
+    }
+
     protected static T Put<T>(Control parent, T control, int x, int y, int w, int h = 24) where T : Control
     {
         control.SetBounds(x, y, w, h);
@@ -205,6 +219,18 @@ internal sealed class AddDialog : Dialog
         var backup = Put(backups, new CheckBox { Text = L.T("Keep a dated copy before updating an existing archive") }, 17, 56, 480);
         Caption(backups, L.T("Backup copies are stored alongside the original. FreeRAR leaves all source files in place."), 18, 101, 455, 50);
         var files = new TabPage(L.T("Files")) { UseVisualStyleBackColor = true };
+        EnableHelp(() =>
+        {
+            if (tabs.SelectedTab == advanced)
+            {
+                if (volumes.Focused) return "split-volumes";
+                return rar.ContainsFocus ? "rar-5-options" : "encryption";
+            }
+            if (tabs.SelectedTab == comments) return "archive-comment";
+            if (tabs.SelectedTab == profileTab) return "profiles";
+            if (tabs.SelectedTab == backups) return "backup";
+            return editing ? "add-files-to-an-existing-archive" : "create-a-new-archive";
+        });
         tabs.TabPages.Add(files);
         tabs.TabPages.Add(comments);
         var sourceList = Put(files, new ListBox { IntegralHeight = false, HorizontalScrollbar = true }, 15, 15, 485, 214);

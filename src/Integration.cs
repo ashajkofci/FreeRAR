@@ -223,6 +223,7 @@ internal sealed class IntegrationDialog : Dialog
 {
     public IntegrationDialog() : base(L.T("Windows integration"), 458, 388)
     {
+        EnableHelp(() => "windows-integration");
         var current = Integration.Current();
         Caption(this, L.T("Offer FreeRAR for these file types"), 18, 16, 415);
         var boxes = Integration.Extensions.Select((ext, i) => Put(this, new CheckBox {

@@ -94,6 +94,13 @@ internal sealed class ExtractDialog : Dialog
         };
         tree.AfterSelect += (_, e) => destination.Text = (string)e.Node.Tag;
         var ok = Footer();
+        EnableHelp(() =>
+        {
+            if (background.Focused) return "background-extraction";
+            if (password.Focused) return "encryption";
+            if (tabs.SelectedTab == advanced) return "file-filters";
+            return conflict.Concat(update).Any(r => r.Focused) ? "overwrite-mode" : "extract-files";
+        });
         destination.TextChanged += (_, _) => ok.Enabled = !string.IsNullOrWhiteSpace(destination.Text);
         Shown += (_, _) => { destination.Focus(); destination.SelectAll(); };
     }

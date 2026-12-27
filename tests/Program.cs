@@ -182,6 +182,9 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
+            Check("manual contents, cross-links and multilingual search", ManualTests.Content);
+            Check("manual window, live search and navigation", ManualTests.Reader);
+            Check("context help in dialogs", () => ManualTests.Context(Path.Combine(Root, "manual")));
             Check("context menu selection, read-only archives and languages", () =>
                 ContextMenuTests.Selection(Path.Combine(Root, "menu")));
             Check("text, code, document and program routing", FileOpeningTests.Routing);

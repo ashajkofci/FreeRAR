@@ -6,7 +6,9 @@ Do not submit proprietary RARLAB or WinRAR code, binaries, resources, keys, icon
 
 ## Translations
 
-Edit the UTF-8 tab-separated catalogs in `languages`. The first column is the English lookup key. Each other column is a locale. Keep entries on one line, preserve names such as FreeRAR and RARLAB, and keep file extensions, shortcuts and units meaningful. Short labels are particularly useful for buttons and column headers. The installer and standalone extractor embed only the strings they need. The main application embeds all three catalogs.
+Edit the UTF-8 tab-separated catalogs in `languages`. The first column is the English lookup key. Each other column is a locale. Keep entries on one line, preserve names such as FreeRAR and RARLAB, and keep file extensions, shortcuts and units meaningful. Short labels are particularly useful for buttons and column headers. The installer and standalone extractor embed only the strings they need. The main application embeds all catalogs.
+
+The offline manual embeds [docs/USER-GUIDE.md](docs/USER-GUIDE.md). Use `##` for chapters, `###` for child topics and `####` for section headings. Keep each paragraph or list item on one line. Bold command labels are translated with the same catalogs as the interface. Use inline code for filenames and examples. End each topic with a separate line of Markdown links to other headings. Use simple heading names and update the context help IDs and tests when changing them.
 
 ## Verification
 

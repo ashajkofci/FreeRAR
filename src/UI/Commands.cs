@@ -34,6 +34,8 @@ internal sealed partial class MainForm
         address.AccessibleName = L.T("Address");
         BuildCommands(68 * DeviceDpi / 96);
         Render(selected);
+        if (OwnedForms.OfType<ManualForm>().FirstOrDefault() is ManualForm manual)
+            ManualForm.Open(this, manual.Current?.Id);
     }
 
     void BuildCommands(int width)
@@ -198,7 +200,7 @@ internal sealed partial class MainForm
             settings.Save();
             Render(KeysSelected);
         });
-        Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
+        Command(help.DropDownItems, "Help topics", Keys.F1, () => ManualForm.Open(this));
         Command(help.DropDownItems, "Check for updates…", Keys.None, CheckForUpdates).Enabled = nestedPath == null;
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
             "FreeRAR 0.3.10\r\nMIT  •  FreeRAR contributors\r\n\r\n" +

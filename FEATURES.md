@@ -13,7 +13,7 @@ The comparison uses the installed WinRAR 7.13 help topics for menus, archiving, 
 | Favorites | Save, navigate, keyboard shortcuts, remove | No custom descriptions or drag reordering. |
 | Options | Default format, hidden files, toolbar visibility, list layout, folder tree, dark file list, import/export, session log and Windows integration | No third-party themes or persistent password manager. |
 | Updates | Daily GitHub release checks and one-click verified updates, including portable copies | Shared installations require Windows administrator approval. |
-| Help | In-app shortcuts, formats, operating limits, version and credits | No commercial registration or licensing workflow. |
+| Help | Searchable offline manual, related topics, keyboard shortcuts and F1 help in dialogs | Detailed articles are in English. Navigation, quick start and command labels follow the interface language. |
 | RAR | Open-source rars worker, RAR 5 compression, encrypted headers and payloads, solid mode, optional BLAKE2sp and quick-open data, recovery records, split-volume creation and reading | Writes RAR 5 only. No separate REV generation, editing across split sets or guaranteed recovery of arbitrary damage. |
 | Add dialog | Multiple files and folders, method and dictionary choice, verification, named profiles, dated names, previous-version backups, comments and encryption | Rebuild-based edits can change metadata. No mirrored synchronization, individual file version chains or full NTFS permission backup. |
 | Extract dialog | Destination tree, create folders, replace/update/freshen, ask/skip/rename, flatten, filters, time preservation and Explorer display | Unsupported link types, duplicate names and unsafe Windows paths are rejected. |

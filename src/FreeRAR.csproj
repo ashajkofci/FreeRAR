@@ -16,6 +16,7 @@
     <EmbeddedResource Include="../sfx/bin/$(Configuration)/net48/FreeRAR.Sfx.exe" LogicalName="FreeRAR.Sfx.exe" />
     <EmbeddedResource Include="../languages/*.tsv" LogicalName="FreeRAR.%(Filename).tsv" />
     <EmbeddedResource Include="UpdateKey.xml" LogicalName="FreeRAR.UpdateKey.xml" />
+    <EmbeddedResource Include="../docs/USER-GUIDE.md" LogicalName="FreeRAR.UserGuide.md" />
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Web.Extensions" />
     <Content Include="../shell/bin/FreeRAR.Shell.dll" Link="FreeRAR.Shell.dll" CopyToOutputDirectory="PreserveNewest" />

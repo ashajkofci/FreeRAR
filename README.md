@@ -47,6 +47,8 @@ When you use **Extract To** or drag files out of an archive, the top bar tracks 
 
 ## Quick fixes
 
+Press **F1** or choose **Help → Help topics** for the offline manual. Press **Ctrl+F** inside help to search it. In the Add and Extract To dialogs, **F1** opens help for the current tab or option.
+
 - **Missing right-click commands?** On Windows 11, try **Show more options**. In FreeRAR, check **Options → Windows integration → Show FreeRAR in the Explorer context menu** and click **Save**.
 - **Another app opens your ZIP?** Right-click the ZIP in File Explorer, select **Properties → Change**, choose **FreeRAR** and confirm. Repeat for other file types as needed.
 - **Several parts of one RAR?** Put them in the same folder and open the first one, such as `Photos.part01.rar`.

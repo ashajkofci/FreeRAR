@@ -72,6 +72,7 @@ internal sealed class Preferences : Dialog
 {
     public Preferences(Settings settings) : base(L.T("Settings"), 484, 356)
     {
+        EnableHelp(() => "settings");
         var group = Put(this, new GroupBox { Text = L.T("General") }, 12, 10, 460, 290);
         Caption(group, L.T("Default archive format"), 16, 28, 234);
         string[] formats = { ".7z", ".zip", ".rar", ".tar", ".tar.gz" };

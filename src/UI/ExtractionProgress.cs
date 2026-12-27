@@ -37,6 +37,7 @@ internal sealed class ExtractionProgress : Dialog
     {
         this.browser = browser;
         this.shell = shell;
+        EnableHelp(() => "background-extraction");
         job = new Job(cancel.Token, name => Volatile.Write(ref message, name), resume) { Meter = new ExtractionMeter() };
         StartPosition = FormStartPosition.CenterScreen;
         ShowInTaskbar = ShowIcon = shell;
