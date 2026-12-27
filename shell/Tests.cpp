@@ -1,6 +1,7 @@
 #define UNICODE
 #define _UNICODE
 #include <windows.h>
+#include <tlhelp32.h>
 #include <shlobj.h>
 #include <shlwapi.h>
 #include <wrl/client.h>
@@ -9,8 +10,6 @@
 #include <string>
 #include <vector>
 #include <cstdio>
-#include <thread>
-#include <chrono>
 
 using Microsoft::WRL::ComPtr;
 using std::wstring;
@@ -19,6 +18,26 @@ namespace fs = std::filesystem;
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "Shell assertion failed at %d: %s\n", __LINE__, #x); return 1; } } while(0)
 
 enum class By { Offset, Ansi, Unicode };
+
+// InvokeCommand returns after process creation. Wait for our own child to
+// exit before inspecting results, removing fixtures or starting another job.
+static int waitForCommand() {
+    HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    CHECK(snapshot != INVALID_HANDLE_VALUE);
+    PROCESSENTRY32W child{};
+    child.dwSize = sizeof(child);
+    for (BOOL more = Process32FirstW(snapshot, &child); more; more = Process32NextW(snapshot, &child)) {
+        if (child.th32ParentProcessID != GetCurrentProcessId() || _wcsicmp(child.szExeFile, L"FreeRAR.exe")) continue;
+        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, child.th32ProcessID);
+        if (!process && GetLastError() == ERROR_INVALID_PARAMETER) continue; // Already exited.
+        CHECK(process);
+        DWORD result = WaitForSingleObject(process, 60000);
+        CloseHandle(process);
+        CHECK(result == WAIT_OBJECT_0);
+    }
+    CloseHandle(snapshot);
+    return 0;
+}
 
 static int check(IShellExtInit* init, const std::vector<fs::path>& files,
                  const std::vector<wstring>& verbs, const std::vector<wstring>& names,
@@ -81,6 +100,7 @@ static int check(IShellExtInit* init, const std::vector<fs::path>& files,
         request.lpVerbW = by == By::Unicode ? wide.c_str() : nullptr;
         request.lpVerb = by == By::Ansi ? ansi : by == By::Offset ? MAKEINTRESOURCEA(invoke) : nullptr;
         CHECK(SUCCEEDED(cm->InvokeCommand(info)));
+        CHECK(!waitForCommand());
     }
     DestroyMenu(menu);
     return 0;
@@ -178,27 +198,22 @@ int wmain(int argc, wchar_t** argv) {
     if (!module || (argc == 2 && wstring(argv[1]) == L"--local-app")) {
         const auto output = root / L"Read & write.rar";
         const auto extracted = root / L"Read & write" / file.filename();
-        auto waitForFile = [](const fs::path& target) {
-            for (int i=0; i<150 && !fs::exists(target); ++i)
-                std::this_thread::sleep_for(std::chrono::milliseconds(100));
-            return fs::exists(target);
-        };
         CHECK(!check(init.Get(), {file}, add, {}, 1));
-        CHECK(waitForFile(output));
+        CHECK(fs::exists(output));
         CHECK(!check(init.Get(), {output}, extract, {}, 3));
-        CHECK(waitForFile(extracted) && std::ifstream(extracted).get() == 'x');
+        CHECK(std::ifstream(extracted).get() == 'x');
         fs::remove(extracted);
         fs::remove(extracted.parent_path());
         for (int index : {4,5}) {
             const auto packed = root / (L"Read & write." + pack[index]);
             CHECK(!check(init.Get(), {file}, pack, {}, index, CMF_EXTENDEDVERBS, index == 4 ? By::Unicode : By::Ansi));
-            CHECK(waitForFile(packed));
+            CHECK(fs::exists(packed));
             if (index == 4) {
                 // Two archives share a base name. Neither may overwrite the other.
                 CHECK(!check(init.Get(), {output, packed}, both, {}, 6, CMF_NORMAL, By::Unicode));
                 for (const auto& dir : {L"Read & write", L"Read & write (2)"}) {
                     const auto result = root / dir / file.filename();
-                    CHECK(waitForFile(result) && std::ifstream(result).get() == 'x');
+                    CHECK(std::ifstream(result).get() == 'x');
                     fs::remove(result);
                     fs::remove(result.parent_path());
                 }
@@ -208,7 +223,7 @@ int wmain(int argc, wchar_t** argv) {
                 fs::rename(packed, moved);
                 CHECK(!check(init.Get(), {moved}, extract, {}, 2, CMF_NORMAL, By::Ansi));
                 const auto result = folder / file.filename();
-                CHECK(waitForFile(result) && std::ifstream(result).get() == 'x');
+                CHECK(std::ifstream(result).get() == 'x');
                 fs::remove(result);
                 fs::remove(moved);
             }
@@ -223,13 +238,17 @@ int wmain(int argc, wchar_t** argv) {
         const auto packed = folder / L"Docs.v2.zip";
         const auto dest = folder / L"Docs.v2";
         CHECK(!check(init.Get(), batch, pack, {}, 4, CMF_EXTENDEDVERBS, By::Ansi));
-        CHECK(waitForFile(packed));
+        CHECK(fs::exists(packed));
         CHECK(!check(init.Get(), {packed}, extract, {}, 3));
         for (size_t i=0; i<batch.size(); ++i) {
             auto result = dest / batch[i].filename();
-            CHECK(waitForFile(result));
-            size_t number = 0;
-            CHECK((std::ifstream(result) >> number) && number == i);
+            std::string text;
+            const bool read = !!std::getline(std::ifstream(result), text);
+            if (!read || text != std::to_string(i)) {
+                std::fprintf(stderr, "Menu file %zu: read=%d, exists=%d, value='%s'\n",
+                    i, read, fs::exists(result), text.c_str());
+                return 1;
+            }
             fs::remove(result);
             fs::remove(batch[i]);
         }
