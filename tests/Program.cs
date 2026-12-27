@@ -200,6 +200,8 @@ internal static class Program
             Check("drag between archives into a subfolder", () => DragTests.AddToFolder(Path.Combine(Root, "drag-between")));
             Check("drag cleanup retry and recipient files", () => DragTests.Cleanup(Path.Combine(Root, "drag-cleanup")));
             Check("twelve native Explorer drops and drag leaves", () => DragTests.Explorer(Path.Combine(Root, "drag-shell")));
+            Check("selection boundaries, descendants and overlapping entries", () =>
+                ExtractionTests.Selections(Path.Combine(Root, "selections")));
             Check("overall progress, filters, skips and time estimates", () => ExtractionTests.Totals(Path.Combine(Root, "totals")));
             Check("overall progress on streaming and indexed formats", () => ExtractionTests.ProgressFormats(Path.Combine(Root, "meters")));
             Check("background, restore, pause, prompt and shell cancel", () => ExtractionTests.Progress(Root));

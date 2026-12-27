@@ -208,6 +208,31 @@ internal static class ExtractionTests
         Require(Directory.GetFiles(dest).Length == 1 && File.ReadAllText(target) == "original", "Incomplete rollback.");
     }
 
+    public static void Selections(string root)
+    {
+        var keys = Enumerable.Range(0, 2048).Select(i => "Trip/Folder" + i).ToArray();
+        var filter = ArchiveReader.ExtractionFilter(keys, "Trip", "*", "");
+        Require(filter(new Member { Key = "TRIP/folder42/sub/file.txt" }), "Missing descendant");
+        Require(!filter(new Member { Key = "Trip/Folder42a/file.txt" }), "Matched a partial folder name");
+        Require(!filter(new Member { Key = "Trip/Folder2048" }), "Matched an unselected sibling");
+        Require(ArchiveReader.ExtractionFilter(Array.Empty<string>(), "", "*", "") == null, "Empty selection");
+
+        string source = Directory.CreateDirectory(Path.Combine(root, "Trip")).FullName;
+        foreach (string name in new[] { "Keep", "Keep old", "Next" })
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(source, name)).FullName, "a.txt"), name);
+        string path = ArchiveWriter.Create(Path.Combine(root, "selection.zip"), new[] { source }, new Job());
+        var reader = new ArchiveReader(path);
+        var selection = new[] { "trip/keep", "Trip/KEEP/a.txt", "TRIP/NEXT/a.txt" };
+        var members = reader.List(new Job());
+        Require(reader.Test(new Job(), selection) == members.Count(m => selection.Any(s => Paths.Within(m.Key, s))),
+            "Test counted a member twice or included a sibling");
+        string dest = Path.Combine(root, "result");
+        Require(reader.Extract(dest, new Job(), selection, prefix: "Trip") == 2 &&
+            File.ReadAllText(Path.Combine(dest, "Keep", "a.txt")) == "Keep" &&
+            File.ReadAllText(Path.Combine(dest, "Next", "a.txt")) == "Next" &&
+            !Directory.Exists(Path.Combine(dest, "Keep old")), "Wrong extracted selection");
+    }
+
     public static void Totals(string root)
     {
         var data = Directory.CreateDirectory(Path.Combine(root, "data")).FullName;

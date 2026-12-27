@@ -27,8 +27,13 @@ internal static class Paths
 
     public static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
     public static bool Within(string name, string folder) =>
-        Same(name, folder) || name.StartsWith(folder + "/", StringComparison.OrdinalIgnoreCase);
-    public static string Parent(string key) => key.Contains('/') ? key.Substring(0, key.LastIndexOf('/')) : "";
+        Same(name, folder) || (name.Length > folder.Length && name[folder.Length] == '/' &&
+            name.StartsWith(folder, StringComparison.OrdinalIgnoreCase));
+    public static string Parent(string key)
+    {
+        int slash = key.LastIndexOf('/');
+        return slash < 0 ? "" : key.Substring(0, slash);
+    }
     public static string Join(string folder, string key) => folder.Length == 0 ? key : folder + "/" + key;
 
     public static void NoLink(string path)

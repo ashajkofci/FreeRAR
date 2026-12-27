@@ -192,13 +192,14 @@ internal sealed class ArchiveReader(string path, string password = null)
     public int Test(Job job, string[] selection = null)
     {
         int count = 0;
+        var selected = SelectionFilter(selection);
         Visit(job, true, (entry, open) =>
         {
-            if (!Selected(entry.Key, selection)) return;
+            if (selected?.Invoke(entry) == false) return;
             job.Item(entry.Key);
             if (!entry.Folder) CopyChecked(entry, open, Stream.Null, job);
             count++;
-        }, allMembers: selection == null || selection.Length == 0);
+        }, allMembers: selected == null);
         return count;
     }
 
@@ -254,8 +255,25 @@ internal sealed class ArchiveReader(string path, string password = null)
         return buffer.ToArray();
     }
 
-    static bool Selected(string key, string[] selection) =>
-        selection == null || selection.Length == 0 || selection.Any(name => Paths.Within(key, name));
+    static Func<Member, bool> SelectionFilter(string[] selection)
+    {
+        if (selection == null || selection.Length == 0) return null;
+        if (selection.Length == 1)
+        {
+            string key = selection[0];
+            return entry => Paths.Within(entry.Key, key);
+        }
+
+        // A selected directory includes all its descendants. Look up the
+        // entry and its parents instead of scanning every selected path.
+        var selected = new HashSet<string>(selection, StringComparer.OrdinalIgnoreCase);
+        return entry =>
+        {
+            for (string key = entry.Key; key.Length > 0; key = Paths.Parent(key))
+                if (selected.Contains(key)) return true;
+            return false;
+        };
+    }
 
     internal static bool NeedsPassword(Exception e) =>
         e is SharpCompress.Common.CryptographicException or System.Security.Cryptography.CryptographicException ||
@@ -321,8 +339,9 @@ internal sealed class ArchiveReader(string path, string password = null)
         var includes = Patterns(include);
         var excludes = Patterns(exclude);
         bool filtered = excludes.Length > 0 || (includes.Length > 0 && !includes.Contains("*"));
-        if (!filtered && prefix.Length == 0 && (selection == null || selection.Length == 0)) return null;
-        return entry => Selected(entry.Key, selection) &&
+        var selected = SelectionFilter(selection);
+        if (!filtered && prefix.Length == 0) return selected;
+        return entry => selected?.Invoke(entry) != false &&
             (prefix.Length == 0 || Paths.Within(entry.Key, prefix) && !Paths.Same(entry.Key, prefix)) &&
             (!filtered || !entry.Folder && (includes.Length == 0 || includes.Any(m => MainForm.Matches(entry.Name, m))) &&
                 !excludes.Any(m => MainForm.Matches(entry.Name, m)));
