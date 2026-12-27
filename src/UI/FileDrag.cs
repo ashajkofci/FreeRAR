@@ -21,8 +21,9 @@ internal sealed partial class MainForm
             bool folder = Directory.Exists(paths[0]);
             if (folder ? navigation && !staged : Formats.Supported(paths[0])) return DropAction.Open;
         }
-        if (current != null && (readOnly || !Formats.Writable(current) || Formats.Suffix(current) == ".gz" ||
-            paths.Any(p => Paths.Same(p, current) || current.StartsWith(p.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase))))
+        if (!CanEdit(current, readOnly)) return DropAction.None;
+        if (current != null && paths.Any(p => Paths.Same(p, current) ||
+            current.StartsWith(p.TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)))
             return DropAction.None;
         return DropAction.Add;
     }
@@ -33,9 +34,6 @@ internal sealed partial class MainForm
         try { return data.GetDataPresent(DataFormats.FileDrop, false); }
         catch (ExternalException) { return false; }
     }
-
-    bool CanEditCurrent => !Inside || (!Nested && Formats.Writable(archive) && Formats.Suffix(archive) != ".gz"
-        && !members.Any(m => m.Encrypted));
 
     void EnableFileDrops(Control target, bool navigation)
     {
@@ -56,7 +54,7 @@ internal sealed partial class MainForm
                 var paths = files.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
                 if (paths.Any(p => !File.Exists(p) && !Directory.Exists(p))) return;
                 bool staged = e.Data.GetDataPresent(StagedSelection.Marker, false);
-                switch (DropIntent(paths, archive, Nested || members.Any(m => m.Encrypted), navigation, staged))
+                switch (DropIntent(paths, archive, archiveReadOnly, navigation, staged))
                 {
                     case DropAction.Open:
                         if (staged) OpenDroppedArchive(paths[0]);

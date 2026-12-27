@@ -30,6 +30,10 @@ internal sealed partial class MainForm : Form
     int sort;
     bool descending, updating;
     bool Inside => archive != null;
+    bool archiveReadOnly;
+    bool CanEditCurrent => CanEdit(archive, archiveReadOnly);
+    static bool CanEdit(string path, bool readOnly) =>
+        path == null || (!readOnly && Formats.Writable(path) && Formats.Suffix(path) != ".gz");
     string LocationText => archive == null ? directory : archive + (prefix == "" ? "" : "\\" + prefix.Replace('/', '\\'));
     Member[] Selection => list.SelectedItems.Cast<ListViewItem>().Select(i => i.Tag).OfType<Member>().ToArray();
     string[] KeysSelected => Selection.Select(i => i.Key).ToArray();
@@ -205,6 +209,7 @@ internal sealed partial class MainForm : Form
         }
         directory = folder.FullName;
         archive = null;
+        archiveReadOnly = false;
         members.Clear();
         prefix = "";
         rows = next;
@@ -217,6 +222,9 @@ internal sealed partial class MainForm : Form
         archive = path;
         directory = OutputFolder(path);
         members = entries;
+        // The listing is replaced on every open or refresh. Avoid scanning it
+        // again whenever a menu opens or a drag enters a different control.
+        archiveReadOnly = Nested || entries.Any(m => m.Encrypted);
         log.Add($"{DateTime.Now:T}  {L.T("Opened")} {path}");
         if (folder != "" && !members.Any(m => Paths.Within(m.Key, folder) && (m.Folder || !Paths.Same(m.Key, folder))))
             folder = "";

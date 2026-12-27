@@ -34,6 +34,10 @@ internal static class ContextMenuTests
         Expect("Rename file…", rename);
         Expect("Repair archive…", repair);
         Expect("Refresh", true);
+        var drag = new DragEventArgs(StagedSelection.FileList(new[] { Path.Combine(Path.GetTempPath(), "file.txt") }, false),
+            1, 0, 0, DragDropEffects.Copy, DragDropEffects.None);
+        typeof(Control).GetMethod("OnDragEnter", Hidden).Invoke(list, new object[] { drag });
+        if ((drag.Effect == DragDropEffects.Copy) != edit) throw new Exception("Menu and drop target disagree");
     }
 
     public static void Selection(string root)
@@ -69,6 +73,11 @@ internal static class ContextMenuTests
             }
         }
         finally { L.Use("en"); }
+        form.RefreshLanguage();
+        form.Go(zip);
+        Check(form, true, true, true, false, true, true, "Résumé.txt");
+        form.Go(root);
+        Check(form, true, false, true, true, true, false, "Résumé.txt");
         using var nested = new MainForm(new[] { zip }, root);
         nested.Go(zip);
         Check(nested, false, true, true, false, false, true, "Résumé.txt");
