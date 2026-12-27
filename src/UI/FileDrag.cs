@@ -97,6 +97,10 @@ internal sealed partial class MainForm
         catch { ArchiveDrag.Remove(folder); throw; }
     }
 
+    int PrepareSelection(ArchiveDrag stage, string title) =>
+        Dialog.Run(this, title, job => stage.Prepare(job, password,
+            () => (string)Invoke(new Func<string>(() => SetPassword(Form.ActiveForm ?? this) ? password : null))));
+
     void DragSelection(Member item)
     {
         if (dragging) return;
@@ -113,8 +117,7 @@ internal sealed partial class MainForm
             if (!accepted || e.EscapePressed) { e.Action = DragAction.Cancel; return; }
             try
             {
-                Dialog.Run(this, L.T("Copying files"), job => stage.Prepare(job, password,
-                    () => (string)Invoke(new Func<string>(() => SetPassword(Form.ActiveForm ?? this) ? password : null))));
+                PrepareSelection(stage, L.T("Copying files"));
             }
             catch (Exception ex)
             {

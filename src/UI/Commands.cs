@@ -445,8 +445,6 @@ internal sealed partial class MainForm
             MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    void Preview(Member m) => Dialog.ViewText(this, m.Name + "  –  " + L.T("FreeRAR Viewer"), PreviewText(m));
-
     string PreviewText(Member m)
     {
         if (m.Folder) throw new IOException(L.T("Select a file to view."));

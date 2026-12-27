@@ -77,6 +77,8 @@ internal static class Program
     {
         if (args.Length != 0 && args[0] == "--perf") return Throughput.Run(args);
         if (args.Length == 1 && args[0] == "--installed-bindings") return InstalledBindings();
+        if (args.Length == 2 && args[0] == "--view-binding" && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true")
+            return FileOpeningTests.Receive(args[1]);
         bool external = args.Contains("--interop");
         Directory.CreateDirectory(Path.Combine(Data, "empty"));
         try
@@ -182,6 +184,9 @@ internal static class Program
             });
             Check("context menu selection, read-only archives and languages", () =>
                 ContextMenuTests.Selection(Path.Combine(Root, "menu")));
+            Check("text, code, document and program routing", FileOpeningTests.Routing);
+            Check("associated documents, temporary copies and cancellation", () =>
+                FileOpeningTests.Documents(Path.Combine(Root, "documents")));
             Check("drag and drop targets, effects and rejected actions", () => DragTests.Routes(Root));
             Check("drag into file list, toolbar and address bar", () => DragTests.WindowTargets(Path.Combine(Root, "drop-ui")));
             Check("drag out a GZ stream", () => DragTests.SingleStream(Path.Combine(Root, "drop-gz")));
@@ -891,6 +896,7 @@ internal static class Program
             Console.WriteLine($"Windows {ext}: {active}  confirmation required = {pending.Contains(ext)}");
         }
         Console.WriteLine("PASS per-user extension bindings and pending confirmations");
+        FileOpeningTests.Association(Root);
         return 0;
     }
 }

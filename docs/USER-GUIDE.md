@@ -15,6 +15,12 @@
 
 FreeRAR also opens JAR, some ZIPX files, BZIP2, XZ, Lzip, Zstandard, Unix compress, ARJ, ARC, ACE and several compressed TAR variants. Some older formats and compression methods have limited support.
 
+## Open a file
+
+Double-click a file, press **Enter**, or choose **View file** from the right-click menu. FreeRAR displays text and source code in its viewer and browses supported archives. Other files, including photos, PDFs and Office documents, open with the app Windows uses for that file type. FreeRAR asks before opening programs and shortcuts.
+
+Files on disk open in place. When you open a document inside an archive, FreeRAR extracts a temporary copy. Keep the FreeRAR window open while you use it. Use **Save As** in the other app to keep edits in a folder of your choice. The original archive stays unchanged.
+
 ## Extract just what you need
 
 Inside an archive, open a folder and click **Extract To** to unpack its contents. To extract only certain files, select them first. On the **Advanced** tab, enter a pattern such as `*.jpg;*.png` under **Include files matching** to extract just those image types.
@@ -94,7 +100,7 @@ FreeRAR supports English, Arabic, Chinese (Simplified and Traditional), Czech, D
 | Alt+A | Add files |
 | Alt+E | Choose where to extract |
 | Alt+T | Test an archive for errors |
-| Alt+V | Preview a file as text or hexadecimal data |
+| Alt+V | View text or code, browse an archive, or open a file in its default Windows app |
 | F3 | Find files by name |
 | Ctrl+P | Set a password for reading archives during this session |
 | Ctrl+C | Copy selected files for pasting into Explorer before closing FreeRAR |

@@ -319,11 +319,6 @@ internal sealed partial class MainForm : Form
             if (Inside) ShowFolder(m.Key);
             else LoadDisk(m.Key);
         }
-        else if (Formats.Supported(m.Key))
-        {
-            if (Inside) OpenNested(m);
-            else OpenArchive(m.Key);
-        }
         else Preview(m);
     }
 
