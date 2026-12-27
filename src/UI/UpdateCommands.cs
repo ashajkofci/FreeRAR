@@ -12,17 +12,19 @@ internal sealed partial class MainForm
 {
     readonly ToolStripStatusLabel updateLink = new() { IsLink = true, Visible = false };
     Version available;
+    CancellationTokenSource startupCheck;
 
     async void CheckAutomatically()
     {
         if (!settings.CheckForUpdates) return;
         using var stop = new CancellationTokenSource();
+        startupCheck = stop;
         void CancelCheck(object sender, FormClosedEventArgs e) => stop.Cancel();
         FormClosed += CancelCheck;
         try
         {
             var newer = await Task.Run(() => Updates.DailyCheck(new Job(stop.Token)));
-            if (IsDisposed || !settings.CheckForUpdates || newer == null) return;
+            if (stop.IsCancellationRequested || IsDisposed || !settings.CheckForUpdates || newer == null) return;
             available = newer;
             RefreshUpdateLink();
         }
@@ -30,7 +32,7 @@ internal sealed partial class MainForm
         {
             // Startup must still work offline. The manual check reports errors.
         }
-        finally { FormClosed -= CancelCheck; }
+        finally { startupCheck = null; FormClosed -= CancelCheck; }
     }
 
     void RefreshUpdateLink()
@@ -42,6 +44,7 @@ internal sealed partial class MainForm
 
     void CheckForUpdates()
     {
+        startupCheck?.Cancel();
         available = Dialog.Run(this, L.T("Checking for updates…"), Updates.Check);
         RefreshUpdateLink();
         if (available == null)
@@ -51,7 +54,8 @@ internal sealed partial class MainForm
 
     void InstallUpdate()
     {
-        if (available == null) return;
+        var version = available;
+        if (version == null) return;
         using var self = Process.GetCurrentProcess();
         var running = Process.GetProcessesByName(self.ProcessName);
         try
@@ -62,7 +66,7 @@ internal sealed partial class MainForm
         finally { foreach (var process in running) process.Dispose(); }
         Dialog.Run(this, L.T("Downloading and verifying update…"), job =>
         {
-            Updates.Install(available, job);
+            Updates.Install(version, job);
             return true;
         });
         Close();

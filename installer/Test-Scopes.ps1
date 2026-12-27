@@ -77,6 +77,13 @@ $lock = [IO.File]::OpenRead("$portable\FreeRAR.Shell.dll")
 try { Invoke-ScopeTestProcess $setup[0].FullName @('/S','/UPDATE=portable',"/D=$portable") 2 }
 finally { $lock.Dispose() }
 if ((Get-Content -LiteralPath $old) -ne 'prior copy') { throw 'Failed update did not roll back' }
+Move-Item -LiteralPath "$portable\README.md" -Destination "$portable\saved-readme.md"
+New-Item -ItemType Directory -Path "$portable\README.md" | Out-Null
+Set-Content -LiteralPath "$portable\README.md\my-file.txt" -Value 'keep'
+Invoke-ScopeTestProcess $setup[0].FullName @('/S','/UPDATE=portable',"/D=$portable") 2
+if ((Get-Content -LiteralPath "$old") -ne 'prior copy' -or
+    (Get-Content -LiteralPath "$portable\README.md\my-file.txt") -ne 'keep') { throw 'Update displaced a user folder' }
+Rename-Item -LiteralPath "$portable\README.md" -NewName 'my-folder'
 Invoke-ScopeTestProcess $setup[0].FullName @('/S','/UPDATE=portable',"/D=$portable")
 if ((Get-FileHash $old).Hash -ne (Get-FileHash "$personal\FreeRAR.exe").Hash -or
     (Get-Content "$portable\notes.txt") -ne 'keep') { throw 'Portable update failed' }

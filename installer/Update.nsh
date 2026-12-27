@@ -83,6 +83,12 @@ Function InitUpdate
             ExecShellWait "runas" "$EXEPATH" "/S /UPDATE=machine" SW_SHOWNORMAL
             ${If} ${Errors}
                 SetErrorLevel 1
+            ${Else}
+                ; A successful launch alone does not mean the elevated update succeeded.
+                ReadRegStr $0 SHCTX "$UninstallKey" "DisplayVersion"
+                ${If} $0 != "${VERSION}"
+                    Call UpdateFailed
+                ${EndIf}
             ${EndIf}
             Call RestartAfterUpdate
             Quit
@@ -113,7 +119,13 @@ FunctionEnd
 !macroend
 
 !macro ReplaceFile name
-    ${If} ${FileExists} "$INSTDIR\${name}"
+    ; A user folder or link with a package filename must stay where it is.
+    System::Call 'kernel32::GetFileAttributesW(w "$INSTDIR\${name}") i.r0'
+    ${If} $0 != -1
+        IntOp $0 $0 & 0x410 ; FILE_ATTRIBUTE_DIRECTORY | FILE_ATTRIBUTE_REPARSE_POINT
+        ${If} $0 != 0
+            Goto rollback
+        ${EndIf}
         Rename "$INSTDIR\${name}" "$UpdateStage\old\${name}"
         IfErrors rollback
     ${EndIf}

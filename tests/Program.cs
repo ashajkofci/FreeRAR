@@ -97,6 +97,7 @@ internal static class Program
                 Assert(RarEngine.WorkerCount(1, 8UL << 30, "8") == 1);
             });
             Check("stable GitHub updates, cadence and scope", UpdateTests.Releases);
+            Check("update cache refresh, expiry, lock and cancellation", () => UpdateTests.Cache(Root));
             Check("signed update integrity, wrong keys and replay", UpdateTests.Signatures);
             Check("update settings survive upgrades", () => UpdateTests.SettingsRoundTrip(Root));
             foreach (var suffix in new[] { ".7z", ".zip" })

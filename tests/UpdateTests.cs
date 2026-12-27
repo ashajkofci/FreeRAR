@@ -45,6 +45,35 @@ internal static class UpdateTests
         throw new Exception("Reinstall was allowed.");
     }
 
+    public static void Cache(string root)
+    {
+        string directory = Directory.CreateDirectory(Path.Combine(root, "update cache")).FullName;
+        string stamp = Path.Combine(directory, "checked");
+        var next = new Version(90, 1, 0);
+        int requests = 0;
+        Version Fetch(Job _) { requests++; return next; }
+        var job = new Job();
+        File.WriteAllText(stamp, "");
+        Require(Updates.CheckVersion(job, directory, false, Fetch) == null && requests == 0);
+        Require(Updates.CheckVersion(job, directory, true, Fetch) == next && requests == 1);
+        Require(Updates.CheckVersion(job, directory, false, Fetch) == next && requests == 1);
+        File.SetLastWriteTimeUtc(stamp, DateTime.UtcNow.AddHours(-25));
+        Require(Updates.CheckVersion(job, directory, false, Fetch) == next && requests == 2);
+        File.WriteAllText(stamp, "invalid cached value");
+        Require(Updates.CheckVersion(job, directory, false, Fetch) == next && requests == 3);
+        using (File.Open(stamp, FileMode.Open, FileAccess.Read, FileShare.None))
+            Require(Updates.CheckVersion(job, directory, true, Fetch) == next && requests == 4);
+        using var stop = new System.Threading.CancellationTokenSource();
+        try
+        {
+            Updates.CheckVersion(new Job(stop.Token), directory, true, _ => { stop.Cancel(); return null; });
+            throw new InvalidOperationException("Cancellation was ignored.");
+        }
+        catch (OperationCanceledException) { }
+        Require(File.ReadAllText(stamp) == "v" + next);
+        Require(Updates.CheckVersion(job, directory, true, _ => null) == null && File.ReadAllText(stamp) == "");
+    }
+
     public static void Signatures()
     {
         using var production = Updates.PublicKey();

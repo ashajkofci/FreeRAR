@@ -21,26 +21,45 @@ internal static class Updates
     internal static Version Current => typeof(Updates).Assembly.GetName().Version;
     internal static string Cache => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "FreeRAR", "Updates");
-    static string Stamp => Path.Combine(Cache, "checked");
     internal static bool Due(DateTime checkedAt, DateTime now) => checkedAt > now || now - checkedAt >= TimeSpan.FromDays(1);
 
-    // The timestamp lives outside settings.xml so an automatic check never
-    // saves preferences, changes an imported profile or races a settings edit.
-    internal static Version DailyCheck(Job job)
+    internal static Version DailyCheck(Job job) => CheckVersion(job, Cache, false, FetchLatest);
+    public static Version Check(Job job) => CheckVersion(job, Cache, true, FetchLatest);
+
+    // A manual check bypasses the daily cache, but both refresh it. The
+    // cache is only a notification hint, never authority to run a package.
+    internal static Version CheckVersion(Job job, string directory, bool force, Func<Job, Version> fetch)
     {
-        Paths.NoLink(Cache);
-        Directory.CreateDirectory(Cache);
-        Paths.NoLink(Stamp);
-        if (!Due(File.GetLastWriteTimeUtc(Stamp), DateTime.UtcNow) && new FileInfo(Stamp).Length <= 64)
-            return ParseTag(File.ReadAllText(Stamp), Current);
-        foreach (string file in Directory.EnumerateFiles(Cache, "update-*.exe"))
-            if (Regex.IsMatch(Path.GetFileName(file), @"\Aupdate-[0-9a-f]{32}\.exe\z") &&
-                File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1))
-                try { File.Delete(file); } catch (IOException) { }
-        var newer = Check(job);
         job.Check();
-        // Cache only a version number. Every install still requires fresh verification.
-        File.WriteAllText(Stamp, newer == null ? "" : "v" + newer);
+        bool CacheError(Exception e) => e is IOException or UnauthorizedAccessException or System.Security.SecurityException;
+        if (!force)
+        {
+            try
+            {
+                var stamp = new FileInfo(Paths.Target(directory, "checked"));
+                if (stamp.Exists && stamp.Length <= 64 && !Due(stamp.LastWriteTimeUtc, DateTime.UtcNow))
+                {
+                    string tag = File.ReadAllText(stamp.FullName);
+                    if (tag.Length == 0) return null;
+                    var cached = ParseTag(tag, Current);
+                    if (cached != null) return cached;
+                }
+            }
+            catch (Exception e) when (CacheError(e)) { } // A missing or locked cache is not a network failure.
+        }
+        var newer = fetch(job);
+        job.Check();
+        try
+        {
+            string stamp = Paths.Target(directory, "checked");
+            Directory.CreateDirectory(directory);
+            Paths.Publish(stamp, true, temp => File.WriteAllText(temp, newer == null ? "" : "v" + newer));
+            foreach (string file in Directory.EnumerateFiles(directory, "update-*.exe"))
+                if (Regex.IsMatch(Path.GetFileName(file), @"\Aupdate-[0-9a-f]{32}\.exe\z") &&
+                    File.GetLastWriteTimeUtc(file) < DateTime.UtcNow.AddDays(-1))
+                    File.Delete(file);
+        }
+        catch (Exception e) when (CacheError(e)) { } // Always show a valid result even if caching fails.
         return newer;
     }
 
@@ -109,7 +128,7 @@ internal static class Updates
         throw new IOException(L.T("Could not download the update."));
     }
 
-    public static Version Check(Job job)
+    static Version FetchLatest(Job job)
     {
         try { return Newer(Encoding.UTF8.GetString(Fetch(Latest, 512 * 1024, job)), Current); }
         catch (OperationCanceledException) { throw; }
