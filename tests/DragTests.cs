@@ -65,7 +65,12 @@ internal static class DragTests
         try
         {
             Require(!Directory.Exists(folder), "Started extracting on hover");
-            Require(drag.Prepare(new Job()) == 3, "Wrong count");
+            var job = new Job { Meter = new ExtractionMeter() };
+            Require(drag.Prepare(job) == 3, "Wrong count");
+            var progress = job.Meter.Read(job.Bytes, 1);
+            Require(progress.archive == Path.GetFileName(archive) && progress.estimate == (suffix == ".tar.gz"),
+                "Wrong drag archive or estimate");
+            Require(job.Bytes == 9 && (progress.estimate || progress.total == 9), "Total includes unselected entries");
             Require(File.ReadAllText(Path.Combine(drag.Files[0], "é & 漢.txt")) == "inside" &&
                 Directory.Exists(Path.Combine(drag.Files[0], "empty")), "Lost folder contents");
             Require(File.ReadAllText(drag.Files[1]) == "one" && new FileInfo(drag.Files[2]).Length == 0,
@@ -74,6 +79,53 @@ internal static class DragTests
                 "Changed selection or original archive");
         }
         finally { Require(drag.Cleanup() && !Directory.Exists(folder), "Orphaned drag"); }
+    }
+
+    public static void Progress(string root)
+    {
+        string archive = Build(root, ".zip");
+        using var browser = new Form { Opacity = 0, ShowInTaskbar = false };
+        browser.Show();
+        foreach (bool background in new[] { false, true })
+        {
+            var drag = new ArchiveDrag(archive, "Trip", new[] { "Trip/map.txt" });
+            using var view = new ExtractionProgress(browser, false) { Opacity = 0 };
+            void Click(string name) => view.Controls.OfType<Button>().Single(b => b.Text == L.T(name)).PerformClick();
+            try
+            {
+                view.RunForDrop(job =>
+                {
+                    int count = drag.Prepare(job);
+                    browser.Invoke(new Action(() =>
+                    {
+                        Require(!browser.Enabled && view.InBackground == background && browser.Visible != background,
+                            "Wrong initial state for drag extraction");
+                        view.RestoreProgress();
+                        var bars = view.Controls.OfType<Panel>().Single().Controls.OfType<ProgressBar>();
+                        Require(bars.Select(b => b.Value).OrderBy(x => x).SequenceEqual(new[] { 99, 100 }),
+                            "Missing current file or total progress");
+                        Click("Pause");
+                        Click("Background");
+                        Require(view.InBackground && !browser.Visible && !view.Visible, "Drag did not enter tray");
+                        view.RestoreProgress();
+                        Click(background ? "Cancel" : "Continue");
+                        if (!background) Click("Background");
+                    }));
+                    // Even a late cancellation must stop the handoff to Explorer.
+                    if (background) return count;
+                    return view.Ask(() =>
+                    {
+                        Require(view.Visible && browser.Visible && !view.InBackground, "Hidden password prompt");
+                        return count;
+                    });
+                }, background);
+                Require(!background && File.ReadAllText(drag.Files[0]) == "one", "Wrong drop result");
+            }
+            catch (OperationCanceledException) when (background) { }
+            finally { drag.Finish(browser, false); }
+            Require(browser.Visible && browser.Enabled && !view.InBackground && !view.Visible, "Owner not restored");
+            Require(!Directory.Exists(Path.GetDirectoryName(drag.Files[0])), "Cancelled drag left temporary files");
+        }
     }
 
     public static void WindowTargets(string root)
@@ -114,7 +166,9 @@ internal static class DragTests
         var drag = new ArchiveDrag(archive, "", new[] { "one.txt" });
         try
         {
-            Require(drag.Prepare(new Job()) == 1 && File.ReadAllText(drag.Files[0]) == "GZ sample", "GZ payload");
+            var job = new Job { Meter = new ExtractionMeter() };
+            Require(drag.Prepare(job) == 1 && File.ReadAllText(drag.Files[0]) == "GZ sample", "GZ payload");
+            Require(job.Meter.Read(job.Bytes, 1).estimate, "GZ progress must be approximate");
         }
         finally { Require(drag.Cleanup(), "GZ cleanup failed"); }
     }

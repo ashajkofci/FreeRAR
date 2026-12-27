@@ -101,6 +101,9 @@ internal sealed partial class MainForm
         Dialog.Run(this, title, job => stage.Prepare(job, password,
             () => (string)Invoke(new Func<string>(() => SetPassword(Form.ActiveForm ?? this) ? password : null))));
 
+    [DllImport("user32.dll")]
+    static extern bool ReleaseCapture();
+
     void DragSelection(Member item)
     {
         if (dragging) return;
@@ -117,7 +120,11 @@ internal sealed partial class MainForm
             if (!accepted || e.EscapePressed) { e.Action = DragAction.Cancel; return; }
             try
             {
-                PrepareSelection(stage, L.T("Copying files"));
+                // The mouse is up. Let the progress buttons and tray receive clicks.
+                ReleaseCapture();
+                using var progress = new ExtractionProgress(this, false);
+                progress.RunForDrop(job => stage.Prepare(job, password,
+                    () => progress.Ask(() => SetPassword(progress) ? password : null)), settings.BackgroundExtraction);
             }
             catch (Exception ex)
             {
@@ -185,6 +192,12 @@ internal sealed class ArchiveDrag
         if (created || Directory.Exists(directory)) throw new IOException(directory);
         Directory.CreateDirectory(directory);
         created = true;
+        if (job.Meter != null)
+        {
+            job.Meter.Prepare(job, new[] { archive }, password, ArchiveReader.ExtractionFilter(keys, prefix, "*", ""));
+            job.Meter.Begin(0, job.Bytes);
+            job.Item(Path.GetFileName(archive));
+        }
         int count = new ArchiveReader(archive, password).Extract(directory, job, keys, prefix: prefix, requestPassword: prompt);
         job.Check();
         if (original != Paths.Snapshot(archive) || Files.Any(path => !File.Exists(path) && !Directory.Exists(path)))

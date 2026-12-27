@@ -190,6 +190,8 @@ internal static class Program
             Check("drag and drop targets, effects and rejected actions", () => DragTests.Routes(Root));
             Check("drag into file list, toolbar and address bar", () => DragTests.WindowTargets(Path.Combine(Root, "drop-ui")));
             Check("drag out a GZ stream", () => DragTests.SingleStream(Path.Combine(Root, "drop-gz")));
+            Check("drag extraction progress, tray, prompt and late cancellation", () =>
+                DragTests.Progress(Path.Combine(Root, "drop-progress")));
             foreach (string ext in new[] { ".rar", ".zip", ".7z", ".tar", ".tar.gz" })
                 Check("drag out selected entries " + ext, () => DragTests.Transfer(Path.Combine(Root, "drag" + ext), ext));
             Check("cancelled and changed archive drags", () => DragTests.Cancel(Path.Combine(Root, "drag-cancel")));

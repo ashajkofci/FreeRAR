@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -258,6 +259,26 @@ internal sealed class ExtractionProgress : Dialog
         DialogResult.Yes => true,
         _ => false
     };
+
+    [DllImport("user32.dll")]
+    static extern bool WaitMessage();
+
+    // OLE needs the files before QueryContinueDrag can return. RunAsync disables
+    // the source window. Keep pumping progress, tray and password messages even
+    // when both windows are hidden, sleeping between messages.
+    internal void RunForDrop(Func<Job, int> extract, bool background)
+    {
+        var work = RunAsync(extract, background);
+        while (!work.IsCompleted)
+        {
+            Application.DoEvents();
+            if (!work.IsCompleted) WaitMessage();
+        }
+        work.GetAwaiter().GetResult();
+        // Cancellation can arrive after the last file is written but before
+        // the UI handles the worker's completion.
+        cancel.Token.ThrowIfCancellationRequested();
+    }
 
     public async Task<int> RunAsync(Func<Job, int> extract, bool background)
     {

@@ -31,7 +31,7 @@ For more than one archive, select them together in File Explorer. Choose **Extra
 
 ### Progress and background work
 
-- Choose **Extract To → Advanced → Background extraction** for one job, or **Options → Settings → Background extraction** for future jobs, including right-click commands.
+- Choose **Extract To → Advanced → Background extraction** for one job, or **Options → Settings → Background extraction** for future jobs, including drag and drop and right-click commands.
 - Hover over the FreeRAR icon near the Windows clock for progress, speed and time remaining. Click it to restore the window. Right-click it to pause, continue or cancel.
 - The window returns if FreeRAR needs a password or an overwrite decision. The timer stops while you answer and while the job is paused.
 - An **≈** sign means the total is approximate. A moving bar means the size is unknown. Skipped files count toward overall progress without increasing the displayed transfer speed.
@@ -43,7 +43,9 @@ When browsing your computer in FreeRAR, drop an archive onto the file list to op
 
 When an archive is open, drop files on its file list to add them to the current folder. This also works for another archive. To open that archive instead, drop it on the toolbar or address bar. You can also copy files between two FreeRAR windows. Nested and encrypted archives are read-only.
 
-Drag a selection from an archive to a File Explorer folder to copy it out. Press **Esc** before releasing the mouse to cancel. FreeRAR prepares temporary copies only after you release over a destination that accepts them. Windows handles conflicts in the destination. Temporary copies normally remain available for up to one minute or until you close the source window. Close any program using a temporary copy before closing FreeRAR.
+Drag a selection from an archive to a File Explorer folder to copy it out. Press **Esc** before releasing the mouse to cancel. Once you drop the files, FreeRAR prepares temporary copies. Longer jobs show the same progress window as **Extract To**. Click **Background** to move it to the notification area. Click the FreeRAR icon near the clock to restore it, or right-click to pause, continue or cancel.
+
+The progress bars cover extraction of your selection. If you cancel during this step, FreeRAR discards the temporary copies and the destination stays unchanged. Once the files are ready, Windows handles the final copy and any name conflicts. Temporary copies normally remain available for up to one minute or until you close the source window.
 
 For large files or limited space on your Windows drive, use **Extract To**. It writes directly to the destination drive. If a program does not accept a drag, extract the files to a folder and open them from there.
 

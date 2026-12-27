@@ -39,7 +39,7 @@ If the update link is missing, choose **Help → Check for updates…** to check
 
 ## Keep working while files unpack
 
-The top bar tracks the current file. The bottom bar tracks the whole job. Click **Background** to hide the window, then click the FreeRAR icon near the Windows clock to bring it back.
+When you use **Extract To** or drag files out of an archive, the top bar tracks the current file and the bottom bar tracks the whole extraction. Click **Background** to hide the window, then click the FreeRAR icon near the Windows clock to bring it back.
 
 ![FreeRAR showing progress for the current file and the whole extraction, with speed, elapsed time and time remaining](https://raw.githubusercontent.com/ashajkofci/FreeRAR/master/docs/images/extraction.png)
 
