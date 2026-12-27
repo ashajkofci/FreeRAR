@@ -104,6 +104,8 @@ foreach ($dir in @($shared, $personal)) {
         foreach ($path in @($userStart, "$personal\FreeRAR.exe", "HKCU:\$uninstall", "HKCU:\$menu")) {
             Confirm-ScopePath $path $true
         }
+        & "$PSScriptRoot\..\shell\bin\MenuTests.exe" --installed "$personal\FreeRAR.exe"
+        if ($LASTEXITCODE) { throw 'Per-user Explorer commands failed after removing the all-users copy.' }
     }
 }
 Confirm-ScopePath $userStart $false

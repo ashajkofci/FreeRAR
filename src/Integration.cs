@@ -285,11 +285,32 @@ internal sealed partial class MainForm
         finally { Directory.Delete(folder, true); }
     }
 
+    // Read the child-only environment created by the Explorer extension.
+    // Clear the values before launching the archive engine or mail client.
+    internal static string[] ShellSelection(string count)
+    {
+        if (!int.TryParse(count, out int chunks) || chunks < 1) throw new InvalidDataException();
+        var files = new System.Collections.Generic.List<string>();
+        for (int i = 0; i < chunks; i++)
+        {
+            string key = "FreeRAR.Selection." + i;
+            string value = Environment.GetEnvironmentVariable(key) ?? throw new InvalidDataException();
+            Environment.SetEnvironmentVariable(key, null);
+            foreach (string file in value.Split('\n'))
+            {
+                if (!Path.IsPathRooted(file)) throw new InvalidDataException();
+                files.Add(Path.GetFullPath(file));
+            }
+        }
+        return files.ToArray();
+    }
+
     void ShellAction(string[] args)
     {
         bool background = args.Length > 2 && args[0] is "--extract" or "--here" or "--separate" or "--folder"
             && (args[1] == "--background" || args[1].Equals("-ibck", StringComparison.OrdinalIgnoreCase));
-        var inputs = args.Skip(background ? 2 : 1).Select(Path.GetFullPath).ToArray();
+        var inputs = args.Length == 3 && args[1] == "--selection" ? ShellSelection(args[2]) :
+            args.Skip(background ? 2 : 1).Select(Path.GetFullPath).ToArray();
         string path = inputs[0];
         directory = Path.GetDirectoryName(path) ?? directory;
         switch (args[0])

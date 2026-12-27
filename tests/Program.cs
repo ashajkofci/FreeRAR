@@ -180,6 +180,8 @@ internal static class Program
                     tools.DropDownItems[8].Text == "Benchmark");
                 Assert(add.Destination.EndsWith(".7z") && extract.Destination == Data && add.Merge);
             });
+            Check("context menu selection, read-only archives and languages", () =>
+                ContextMenuTests.Selection(Path.Combine(Root, "menu")));
             Check("drag and drop targets, effects and rejected actions", () => DragTests.Routes(Root));
             Check("drag into file list, toolbar and address bar", () => DragTests.WindowTargets(Path.Combine(Root, "drop-ui")));
             Check("drag out a GZ stream", () => DragTests.SingleStream(Path.Combine(Root, "drop-gz")));
@@ -646,6 +648,19 @@ internal static class Program
                     Assert(pending.SequenceEqual(new[] { ".zip", ".gz" }));
                 }
                 finally { Microsoft.Win32.Registry.CurrentUser.DeleteSubKeyTree(sandbox, false); }
+            });
+            Check("large Explorer selection preserves order and clears child variables", () =>
+            {
+                const string first = "FreeRAR.Selection.0", second = "FreeRAR.Selection.1";
+                var paths = new[] { Sample, Path.Combine(Data, "é & 漢.txt"), Data };
+                Environment.SetEnvironmentVariable(first, paths[0] + "\n" + paths[1]);
+                Environment.SetEnvironmentVariable(second, paths[2]);
+                Assert(MainForm.ShellSelection("2").SequenceEqual(paths));
+                Assert(Environment.GetEnvironmentVariable(first) == null && Environment.GetEnvironmentVariable(second) == null);
+                Reject<InvalidDataException>(() => MainForm.ShellSelection("1"));
+                Reject<InvalidDataException>(() => MainForm.ShellSelection("0"));
+                Environment.SetEnvironmentVariable(first, "relative.txt");
+                Reject<InvalidDataException>(() => MainForm.ShellSelection("1"));
             });
             Check("Explorer selection naming and multi-archive destinations", () =>
             {

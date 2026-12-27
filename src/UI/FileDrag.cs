@@ -35,14 +35,15 @@ internal sealed partial class MainForm
         catch (ExternalException) { return false; }
     }
 
+    bool CanEditCurrent => !Inside || (!Nested && Formats.Writable(archive) && Formats.Suffix(archive) != ".gz"
+        && !members.Any(m => m.Encrypted));
+
     void EnableFileDrops(Control target, bool navigation)
     {
         target.AllowDrop = true;
         target.DragEnter += (_, e) =>
         {
-            bool editable = !Inside || (!Nested && Formats.Writable(archive) && Formats.Suffix(archive) != ".gz"
-                && !members.Any(m => m.Encrypted));
-            e.Effect = (navigation || editable) && CanCopy(e.Data, e.AllowedEffect, dragging)
+            e.Effect = (navigation || CanEditCurrent) && CanCopy(e.Data, e.AllowedEffect, dragging)
                 ? DragDropEffects.Copy : DragDropEffects.None;
         };
         target.DragDrop += (_, e) =>

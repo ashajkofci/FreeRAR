@@ -72,12 +72,13 @@ internal sealed partial class MainForm
 
         var context = new ContextMenuStrip();
         list.ContextMenuStrip = context;
-        ToolStripButton ActionItem(ToolStripMenuItem parent, string label, string text, Keys keys, Action action)
+        (ToolStripMenuItem Item, ToolStripButton Button) ActionItem(ToolStripMenuItem parent, string label,
+            string text, Keys keys, Action action)
         {
             Command(parent.DropDownItems, text, keys, action);
             var copy = Command(context.Items, text, Keys.None, action);
             if (keys != Keys.None) copy.ShortcutKeyDisplayString = new KeysConverter().ConvertToString(keys);
-            if (label == null) return null;
+            if (label == null) return (copy, null);
             var button = new ToolStripButton(L.T(label), Artwork.Draw(label, toolbar.ImageScalingSize.Width),
                 (_, _) => Guard(action)) {
                 DisplayStyle = ToolStripItemDisplayStyle.ImageAndText,
@@ -86,14 +87,14 @@ internal sealed partial class MainForm
                 ToolTipText = L.T(text) + (keys == Keys.None ? "" : "  (" + copy.ShortcutKeyDisplayString + ")")
             };
             if (parent == commands) toolbar.Items.Add(button);
-            return button;
+            return (copy, button);
         }
-        ActionItem(commands, "Add", "Add files to archive…", Keys.Alt | Keys.A, () => Add());
-        ActionItem(commands, "Extract To", "Extract to the specified folder…", Keys.Alt | Keys.E, () => Extract());
-        ActionItem(commands, "Test", "Test archived files", Keys.Alt | Keys.T, Test);
-        ActionItem(commands, "View", "View file", Keys.Alt | Keys.V, () => Preview(First()));
-        ActionItem(commands, "Delete", "Delete files…", Keys.Delete, Delete);
-        ActionItem(commands, null, "Rename file…", Keys.F2, Rename);
+        var add = ActionItem(commands, "Add", "Add files to archive…", Keys.Alt | Keys.A, () => Add());
+        var extract = ActionItem(commands, "Extract To", "Extract to the specified folder…", Keys.Alt | Keys.E, () => Extract());
+        var test = ActionItem(commands, "Test", "Test archived files", Keys.Alt | Keys.T, Test);
+        var view = ActionItem(commands, "View", "View file", Keys.Alt | Keys.V, () => Preview(First()));
+        var delete = ActionItem(commands, "Delete", "Delete files…", Keys.Delete, Delete);
+        var rename = ActionItem(commands, null, "Rename file…", Keys.F2, Rename);
         Command(commands.DropDownItems, "Print file…", Keys.Control | Keys.I, Print);
         Command(commands.DropDownItems, "Extract without confirmation", Keys.Alt | Keys.W, () => Extract(true));
         commands.DropDownItems.Add(new ToolStripSeparator());
@@ -109,10 +110,24 @@ internal sealed partial class MainForm
         Command(tools.DropDownItems, "Convert archive to SFX…", Keys.Alt | Keys.X, Sfx);
         var find = ActionItem(tools, "Find", "Find files…", Keys.F3, Find);
         var info = ActionItem(tools, "Info", "Show information", Keys.Alt | Keys.I, Info);
-        toolbar.Items.AddRange(new ToolStripItem[] { find, wizard, info, new ToolStripSeparator(), repair });
+        toolbar.Items.AddRange(new ToolStripItem[] { find.Button, wizard.Button, info.Button, new ToolStripSeparator(), repair.Button });
         Command(tools.DropDownItems, "Generate report…", Keys.Alt | Keys.G, Report);
         Command(tools.DropDownItems, "Benchmark", Keys.Alt | Keys.B, Benchmark);
         Command(context.Items, "Refresh", Keys.None, RefreshView);
+        context.Opening += (_, _) =>
+        {
+            var items = Selection;
+            bool single = items.Length == 1;
+            bool archives = Inside || (items.Length > 0 && items.All(m => !m.Folder && Formats.Supported(m.Key)));
+            bool editable = CanEditCurrent;
+            add.Item.Enabled = editable;
+            extract.Item.Enabled = test.Item.Enabled = archives;
+            view.Item.Enabled = single && !items[0].Folder;
+            // Rebuilding an archive with no remaining entries is unsupported.
+            delete.Item.Enabled = editable && items.Length > 0 && (!Inside || prefix != "" || items.Length < rows.Count);
+            rename.Item.Enabled = editable && single;
+            repair.Item.Enabled = Inside || (archives && single);
+        };
 
         Command(favorites.DropDownItems, "Add to favorites", Keys.Control | Keys.F, () =>
         {

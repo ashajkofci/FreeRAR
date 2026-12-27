@@ -72,7 +72,13 @@ The installer defaults to your account. Select **Install for all users** to shar
 
 To choose which files open in FreeRAR, go to **Options → Windows integration**. Select the file types you want, enable **Open selected file types with FreeRAR** and click **Save**. TAR.GZ uses the .gz setting. If Windows still uses another app, choose the file type in the list, click **Properties**, then **Change**. Select **FreeRAR**, confirm and click **Refresh**.
 
-In File Explorer, hold Shift when you right-click to see extra commands for testing archives and creating ZIP or 7Z files. If the menu still shows old commands after an update, sign out of Windows and sign back in.
+### Right-click commands
+
+In File Explorer, right-click an archive and choose **Extract here** to unpack it in the same folder. Choose **Extract to** followed by a folder name to keep the files together. With several archives selected, use **Extract each archive to separate folder** for separate destinations. Selecting ordinary files or folders together with archives shows compression commands.
+
+Hold **Shift** while right-clicking for extra commands to test archives or create ZIP and 7Z files. On Windows 11, look under **Show more options**. If the menu still shows old commands after an update, sign out of Windows and sign back in.
+
+Inside FreeRAR, the right-click menu changes with your selection. For example, select a single file to rename it. Extract a copy first if an archive is read-only.
 
 If you registered the portable app with Windows, clear its integration choices before moving or deleting the folder. Uninstalling an installed copy keeps your settings and favorites. The shared installation is listed as **FreeRAR (All users)**.
 

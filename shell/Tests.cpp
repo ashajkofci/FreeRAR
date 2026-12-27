@@ -18,8 +18,11 @@ namespace fs = std::filesystem;
 
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "Shell assertion failed at %d: %s\n", __LINE__, #x); return 1; } } while(0)
 
+enum class By { Offset, Ansi, Unicode };
+
 static int check(IShellExtInit* init, const std::vector<fs::path>& files,
-                 const std::vector<wstring>& verbs, const std::vector<wstring>& names, int invoke = -1) {
+                 const std::vector<wstring>& verbs, const std::vector<wstring>& names,
+                 int invoke = -1, UINT flags = CMF_NORMAL, By by = By::Offset) {
     std::vector<PCIDLIST_ABSOLUTE> ids;
     for (const auto& file : files) {
         PIDLIST_ABSOLUTE id = nullptr;
@@ -36,8 +39,12 @@ static int check(IShellExtInit* init, const std::vector<fs::path>& files,
     CHECK(SUCCEEDED(init->QueryInterface(IID_PPV_ARGS(&cm))));
     HMENU menu = CreatePopupMenu();
     CHECK(cm->QueryContextMenu(menu, 0, 10, 999, CMF_DEFAULTONLY) == S_OK);
+    CHECK(cm->QueryContextMenu(menu, 0, 10, 999, CMF_NOVERBS) == S_OK);
+    CHECK(cm->QueryContextMenu(menu, 0, 11, 10, flags) == S_OK);
     CHECK(GetMenuItemCount(menu) == 0);
-    CHECK(cm->QueryContextMenu(menu, 0, 10, 999, CMF_NORMAL) == static_cast<HRESULT>(verbs.size()));
+    CHECK(cm->QueryContextMenu(menu, 0, 10, 10, flags) == 1 && GetMenuItemCount(menu) == 1);
+    CHECK(RemoveMenu(menu, 0, MF_BYPOSITION));
+    CHECK(cm->QueryContextMenu(menu, 0, 10, 999, flags) == static_cast<HRESULT>(verbs.size()));
     CHECK(GetMenuItemCount(menu) == static_cast<int>(verbs.size()));
     wstring labels;
     for (UINT i = 0; i < verbs.size(); ++i) {
@@ -53,14 +60,27 @@ static int check(IShellExtInit* init, const std::vector<fs::path>& files,
         wchar_t verb[80]{};
         CHECK(SUCCEEDED(cm->GetCommandString(i, GCS_VERBW, nullptr, reinterpret_cast<char*>(verb), ARRAYSIZE(verb))));
         CHECK(L"FreeRAR." + verbs[i] == verb);
+        CHECK(cm->GetCommandString(i, GCS_VALIDATEW, nullptr, nullptr, 0) == S_OK);
+        CHECK(cm->GetCommandString(i, GCS_HELPTEXTW, nullptr, reinterpret_cast<char*>(text), ARRAYSIZE(text)) == S_OK);
+        CHECK(wstring(text).find(L"&&") == wstring::npos);
     }
     for (const auto& name : names) CHECK(labels.find(name) != wstring::npos);
+    CHECK(cm->GetCommandString(verbs.size(), GCS_VALIDATEA, nullptr, nullptr, 0) == S_FALSE);
+    CMINVOKECOMMANDINFOEX request{};
+    request.cbSize = sizeof(request);
+    request.nShow = SW_SHOWNORMAL;
+    request.fMask = CMIC_MASK_UNICODE;
+    request.lpVerbW = L"FreeRAR.unknown";
+    auto info = reinterpret_cast<CMINVOKECOMMANDINFO*>(&request);
+    CHECK(cm->InvokeCommand(info) == E_INVALIDARG);
     if (invoke >= 0) {
-        CMINVOKECOMMANDINFO request{};
-        request.cbSize = sizeof(request);
-        request.lpVerb = MAKEINTRESOURCEA(invoke);
-        request.nShow = SW_SHOWNORMAL;
-        CHECK(SUCCEEDED(cm->InvokeCommand(&request)));
+        const auto wide = L"FreeRAR." + verbs.at(invoke);
+        char ansi[80]{};
+        CHECK(cm->GetCommandString(invoke, GCS_VERBA, nullptr, ansi, ARRAYSIZE(ansi)) == S_OK);
+        request.fMask = by == By::Unicode ? CMIC_MASK_UNICODE : 0;
+        request.lpVerbW = by == By::Unicode ? wide.c_str() : nullptr;
+        request.lpVerb = by == By::Ansi ? ansi : by == By::Offset ? MAKEINTRESOURCEA(invoke) : nullptr;
+        CHECK(SUCCEEDED(cm->InvokeCommand(info)));
     }
     DestroyMenu(menu);
     return 0;
@@ -121,7 +141,41 @@ int wmain(int argc, wchar_t** argv) {
     fs::remove(collision);
     CHECK(!check(init.Get(), {tar,rar}, both, {root.filename().wstring()+L".rar",L"Photos\\"}));
     CHECK(!check(init.Get(), {file,rar}, add, {root.filename().wstring()+L".rar"}));
-    if (!module) {
+    const std::vector<wstring> pack{L"add", L"rar", L"mail", L"mail-rar", L"zip", L"7z"};
+    const std::vector<wstring> unpack{L"open", L"extract", L"here", L"folder", L"test", L"zip", L"7z"};
+    const auto namedFolder = root / L"folder.ZIP";
+    CHECK(fs::create_directory(namedFolder));
+    CHECK(!check(init.Get(), {namedFolder}, pack, {L"folder.ZIP.rar"}, -1, CMF_EXTENDEDVERBS));
+    fs::remove(namedFolder);
+    CHECK(!check(init.Get(), {rar}, unpack, {L"Docs\\"}, -1, CMF_EXTENDEDVERBS));
+    const auto zstd = root / L"Photos.TAR.ZST";
+    std::ofstream(zstd).put('x');
+    CHECK(!check(init.Get(), {zstd}, extract, {L"Photos\\"}));
+    fs::remove(zstd);
+    const auto duplicate = root / (root.filename().wstring() + L".rar");
+    std::ofstream(duplicate).put('x');
+    CHECK(!check(init.Get(), {file,duplicate}, add, {root.filename().wstring()+L" (1).rar"}));
+    fs::remove(duplicate);
+    const auto occupied = root / L"Read & write.rar";
+    CHECK(fs::create_directory(occupied));
+    const auto occupiedNext = root / L"Read & write (1).rar";
+    std::ofstream(occupiedNext).put('x');
+    CHECK(!check(init.Get(), {file}, add, {L"Read && write (2).rar", L"Read && write.rar"}));
+    fs::remove(occupiedNext);
+    fs::remove(occupied);
+    if (argc == 2 && wstring(argv[1]) == L"--stress") {
+        auto before = GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS);
+        for (int i=0; i<200; ++i) {
+            CHECK(!check(init.Get(), {file}, pack, {L"Read && write.rar"}, -1, CMF_EXTENDEDVERBS));
+            CHECK(!check(init.Get(), {folder}, add, {L"Docs.v2.rar"}));
+            CHECK(!check(init.Get(), {tar,rar}, both, {L"Photos\\"}));
+            CHECK(!check(init.Get(), {file,rar}, add, {}));
+            CHECK(!check(init.Get(), {rar}, unpack, {L"Docs\\"}, -1, CMF_EXTENDEDVERBS));
+        }
+        CHECK(GetGuiResources(GetCurrentProcess(), GR_GDIOBJECTS) <= before);
+        std::puts("PASS 1000 menu cycles, no growth in GDI objects");
+    }
+    if (!module || (argc == 2 && wstring(argv[1]) == L"--local-app")) {
         const auto output = root / L"Read & write.rar";
         const auto extracted = root / L"Read & write" / file.filename();
         auto waitForFile = [](const fs::path& target) {
@@ -135,7 +189,53 @@ int wmain(int argc, wchar_t** argv) {
         CHECK(waitForFile(extracted) && std::ifstream(extracted).get() == 'x');
         fs::remove(extracted);
         fs::remove(extracted.parent_path());
+        for (int index : {4,5}) {
+            const auto packed = root / (L"Read & write." + pack[index]);
+            CHECK(!check(init.Get(), {file}, pack, {}, index, CMF_EXTENDEDVERBS, index == 4 ? By::Unicode : By::Ansi));
+            CHECK(waitForFile(packed));
+            if (index == 4) {
+                // Two archives share a base name. Neither may overwrite the other.
+                CHECK(!check(init.Get(), {output, packed}, both, {}, 6, CMF_NORMAL, By::Unicode));
+                for (const auto& dir : {L"Read & write", L"Read & write (2)"}) {
+                    const auto result = root / dir / file.filename();
+                    CHECK(waitForFile(result) && std::ifstream(result).get() == 'x');
+                    fs::remove(result);
+                    fs::remove(result.parent_path());
+                }
+                fs::remove(packed);
+            } else {
+                const auto moved = folder / packed.filename();
+                fs::rename(packed, moved);
+                CHECK(!check(init.Get(), {moved}, extract, {}, 2, CMF_NORMAL, By::Ansi));
+                const auto result = folder / file.filename();
+                CHECK(waitForFile(result) && std::ifstream(result).get() == 'x');
+                fs::remove(result);
+                fs::remove(moved);
+            }
+        }
         fs::remove(output);
+        // The combined selection is longer than a CreateProcess command line.
+        std::vector<fs::path> batch;
+        for (int i=0; i<400; ++i) {
+            batch.push_back(folder / (L"Résumé 漢 & " + wstring(64,L'x') + std::to_wstring(i) + L".txt"));
+            std::ofstream(batch.back()) << i;
+        }
+        const auto packed = folder / L"Docs.v2.zip";
+        const auto dest = folder / L"Docs.v2";
+        CHECK(!check(init.Get(), batch, pack, {}, 4, CMF_EXTENDEDVERBS, By::Ansi));
+        CHECK(waitForFile(packed));
+        CHECK(!check(init.Get(), {packed}, extract, {}, 3));
+        for (size_t i=0; i<batch.size(); ++i) {
+            auto result = dest / batch[i].filename();
+            CHECK(waitForFile(result));
+            size_t number = 0;
+            CHECK((std::ifstream(result) >> number) && number == i);
+            fs::remove(result);
+            fs::remove(batch[i]);
+        }
+        fs::remove(dest);
+        fs::remove(packed);
+        std::puts("PASS numeric, Unicode and ANSI command invocation, RAR/ZIP/7Z and 400-file round trip");
     }
     for (const auto& path : {file,tar,rar,folder,root}) fs::remove(path);
     init.Reset();
@@ -145,6 +245,6 @@ int wmain(int argc, wchar_t** argv) {
         FreeLibrary(module);
     }
     OleUninitialize();
-    std::puts("PASS Explorer COM activation, direct menu icons, six selection patterns and dynamic names");
+    std::puts("PASS Explorer COM activation, icons, normal and extended menus, command validation and dynamic names");
     return 0;
 }

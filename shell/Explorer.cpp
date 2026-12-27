@@ -74,7 +74,6 @@ wstring stem(const wstring& path, bool folder, bool extracting) {
 wstring substitute(wstring text, const wstring& name) {
     auto pos = text.find(L"{0}");
     if (pos != wstring::npos) text.replace(pos, 3, name);
-    for (size_t i = 0; (i = text.find(L'&', i)) != wstring::npos; i += 2) text.insert(i, 1, L'&');
     return text;
 }
 
@@ -104,6 +103,37 @@ HBITMAP menuIcon() {
 }
 
 struct Command { wstring verb, text; };
+
+// Large selections exceed the Windows command-line limit. Pass them only to
+// the new process, in bounded Unicode values. Newlines cannot occur in paths.
+HRESULT selectionEnvironment(const std::vector<wstring>& paths, wstring& line, wstring& block) {
+    constexpr wchar_t prefix[] = L"FreeRAR.Selection.";
+    std::vector<wstring> entries;
+    for (const auto& path : paths) {
+        if (path.size() > 32766) return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+        if (entries.empty() || entries.back().size() + 1 + path.size() >= 32767)
+            entries.emplace_back(prefix + std::to_wstring(entries.size()) + L"=");
+        else entries.back() += L'\n';
+        entries.back() += path;
+    }
+    line += L" --selection " + std::to_wstring(entries.size());
+    struct Environment {
+        LPWCH data = GetEnvironmentStringsW();
+        ~Environment() { if (data) FreeEnvironmentStringsW(data); }
+    } env;
+    if (!env.data) return HRESULT_FROM_WIN32(GetLastError());
+    for (auto p = env.data; *p; p += wcslen(p) + 1)
+        if (_wcsnicmp(p, prefix, ARRAYSIZE(prefix)-1)) entries.emplace_back(p);
+    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
+        return CompareStringOrdinal(a.c_str(), static_cast<int>(a.find(L'=',1)),
+            b.c_str(), static_cast<int>(b.find(L'=',1)), TRUE) == CSTR_LESS_THAN;
+    });
+    for (const auto& entry : entries) {
+        block += entry;
+        block += L'\0';
+    }
+    return S_OK; // wstring supplies the final extra NUL.
+}
 
 class Menu final : public IShellExtInit, public IContextMenu {
     std::atomic<ULONG> refs{1};
@@ -136,22 +166,24 @@ public:
         if (FAILED(hr)) return hr;
         auto drop = static_cast<HDROP>(medium.hGlobal);
         UINT count = DragQueryFileW(drop, 0xffffffff, nullptr, 0);
+        std::vector<wstring> selection;
         for (UINT i = 0; i < count; ++i) {
             UINT length = DragQueryFileW(drop, i, nullptr, 0);
             if (!length || length > 32767) return E_INVALIDARG;
             wstring path(length+1, 0);
             if (DragQueryFileW(drop, i, path.data(), length+1) != length) return E_INVALIDARG;
             path.resize(length);
-            if (path.find(L'"') != wstring::npos || path.back() == L'\\') return E_INVALIDARG;
-            paths.push_back(std::move(path));
+            if (path.find_first_of(L"\"\r\n") != wstring::npos || path.back() == L'\\') return E_INVALIDARG;
+            selection.push_back(std::move(path));
         }
+        paths.swap(selection);
         return paths.empty() ? E_INVALIDARG : S_OK;
     } catch (...) { return E_FAIL; }
 
     HRESULT STDMETHODCALLTYPE QueryContextMenu(HMENU menu, UINT pos, UINT first, UINT last, UINT flags) override try {
         commands.clear();
         if ((flags & (CMF_DEFAULTONLY | CMF_NOVERBS)) || paths.empty() || first > last) return S_OK;
-        auto extensions = label(L"Extensions", L";.rar;.zip;.tar;.tgz;.7z;.gz;.bz2;.xz;.jar;");
+        auto extensions = label(L"Extensions", L";.rar;.zip;.tar;.tgz;.7z;.gz;.jar;.zipx;.bz2;.xz;.lz;.zst;.z;.tbz2;.txz;.tzst;.arj;.arc;.ace;");
         bool multi = paths.size() > 1;
         bool onlyArchives = std::all_of(paths.begin(), paths.end(), [&](const auto& path) {
             return archive(path, extensions) && !(GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_DIRECTORY);
@@ -160,11 +192,13 @@ public:
         auto add = [&](const wchar_t* verb, const wchar_t* fallback, const wstring& name = L"") {
             if (commands.size() > last-first) return;
             auto text = substitute(label(verb, fallback), name);
+            auto caption = text;
+            for (size_t i = 0; (i = caption.find(L'&', i)) != wstring::npos; i += 2) caption.insert(i, 1, L'&');
             MENUITEMINFOW item{};
             item.cbSize = sizeof(item);
             item.fMask = MIIM_ID | MIIM_STRING | MIIM_BITMAP;
             item.wID = first + static_cast<UINT>(commands.size());
-            item.dwTypeData = text.data();
+            item.dwTypeData = caption.data();
             item.hbmpItem = icon;
             if (InsertMenuItemW(menu, pos, TRUE, &item)) {
                 commands.push_back({verb, text});
@@ -177,10 +211,22 @@ public:
                 stem(path, (GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_DIRECTORY) != 0, false);
             if (base.empty() || base.back() == L':') base = L"Archive";
             auto name = base + L".rar";
+            // Mirror QuickAdd: an existing archive may be updated, but a
+            // directory or an input archive must get a different output name.
+            const auto parent = path.substr(0, path.find_last_of(L'\\') + 1);
+            const auto output = parent + name;
+            DWORD attrs = GetFileAttributesW(output.c_str());
+            if (attrs != INVALID_FILE_ATTRIBUTES && ((attrs & FILE_ATTRIBUTE_DIRECTORY) ||
+                std::any_of(paths.begin(), paths.end(), [&](const auto& p) { return !_wcsicmp(p.c_str(), output.c_str()); }))) {
+                for (unsigned i = 1; ; ++i) {
+                    name = base + L" (" + std::to_wstring(i) + L").rar";
+                    if (GetFileAttributesW((parent + name).c_str()) == INVALID_FILE_ATTRIBUTES) break;
+                }
+            }
             add(L"add", L"Add to archive...");
             add(L"rar", L"Add to \"{0}\"", name);
             add(L"mail", L"Compress and email...");
-            add(L"mail-rar", L"Compress to \"{0}\" and email", name);
+            add(L"mail-rar", L"Compress to \"{0}\" and email", base + L".rar");
         }
         if (onlyArchives) {
             if (!multi) add(L"open", L"Open with FreeRAR");
@@ -198,9 +244,10 @@ public:
     } catch (...) { return E_FAIL; }
 
     HRESULT STDMETHODCALLTYPE GetCommandString(UINT_PTR id, UINT type, UINT*, LPSTR out, UINT length) override try {
-        if (id >= commands.size()) return E_INVALIDARG;
-        if (type == GCS_VALIDATEA || type == GCS_VALIDATEW) return S_OK;
-        if (!out || !length) return E_INVALIDARG;
+        if (type == GCS_VALIDATEA || type == GCS_VALIDATEW) return id < commands.size() ? S_OK : S_FALSE;
+        if (id >= commands.size() || !out || !length) return E_INVALIDARG;
+        if (type != GCS_VERBW && type != GCS_VERBA && type != GCS_HELPTEXTW && type != GCS_HELPTEXTA)
+            return E_INVALIDARG;
         const auto& cmd = commands[id];
         auto text = (type == GCS_VERBW || type == GCS_VERBA) ? L"FreeRAR." + cmd.verb : cmd.text;
         if (type & GCS_UNICODE) return StringCchCopyW(reinterpret_cast<LPWSTR>(out), length, text.c_str());
@@ -208,12 +255,12 @@ public:
     } catch (...) { return E_FAIL; }
 
     HRESULT STDMETHODCALLTYPE InvokeCommand(CMINVOKECOMMANDINFO* request) override try {
-        if (!request) return E_INVALIDARG;
+        if (!request || request->cbSize < sizeof(*request)) return E_INVALIDARG;
         size_t index = LOWORD(reinterpret_cast<UINT_PTR>(request->lpVerb));
-        if (!IS_INTRESOURCE(request->lpVerb)) {
-            auto extended = reinterpret_cast<const CMINVOKECOMMANDINFOEX*>(request);
-            bool wide = request->cbSize >= sizeof(*extended) && (request->fMask & CMIC_MASK_UNICODE) &&
-                !IS_INTRESOURCE(extended->lpVerbW);
+        auto extended = reinterpret_cast<const CMINVOKECOMMANDINFOEX*>(request);
+        bool wide = request->cbSize >= sizeof(*extended) && (request->fMask & CMIC_MASK_UNICODE) &&
+            !IS_INTRESOURCE(extended->lpVerbW);
+        if (wide || !IS_INTRESOURCE(request->lpVerb)) {
             for (index = 0; index < commands.size(); ++index) {
                 if (wide) {
                     if (!_wcsicmp((L"FreeRAR." + commands[index].verb).c_str(), extended->lpVerbW)) break;
@@ -232,14 +279,22 @@ public:
         dir.resize(dir.find_last_of(L'\\'));
         wstring exe = dir + L"\\FreeRAR.exe";
         wstring line = L"\"" + exe + L"\" --" + commands[index].verb;
+        const auto header = line.size();
+        wstring environment;
         for (const auto& path : paths) {
-            if (line.size() + path.size() + 3 >= 32767) return HRESULT_FROM_WIN32(ERROR_FILENAME_EXCED_RANGE);
+            if (line.size() + path.size() + 3 >= 32767) {
+                line.resize(header);
+                HRESULT hr = selectionEnvironment(paths, line, environment);
+                if (FAILED(hr)) return hr;
+                break;
+            }
             line += L" \"" + path + L"\"";
         }
         STARTUPINFOW startup{};
         startup.cb = sizeof(startup);
         PROCESS_INFORMATION pi{};
-        if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, 0, nullptr, dir.c_str(), &startup, &pi))
+        if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, FALSE, CREATE_UNICODE_ENVIRONMENT,
+            environment.empty() ? nullptr : environment.data(), dir.c_str(), &startup, &pi))
             return HRESULT_FROM_WIN32(GetLastError());
         CloseHandle(pi.hThread);
         CloseHandle(pi.hProcess);
