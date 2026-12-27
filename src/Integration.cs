@@ -247,14 +247,18 @@ internal sealed class IntegrationDialog : Dialog
 
 internal sealed partial class MainForm
 {
-    internal static string SelectionStem(string[] inputs)
+    internal static string SelectionStem(string[] inputs, string stagedDestination = null)
     {
         string source = Path.GetFullPath(inputs[0]).TrimEnd('\\');
         string parent = Path.GetDirectoryName(source) ?? throw new IOException(L.T("Select files or folders inside the drive."));
         if (inputs.Length > 1)
+        {
+            if (stagedDestination != null) return Path.Combine(stagedDestination, L.T("Archive"));
             return Path.Combine(parent, Directory.GetParent(parent) == null ? "Archive" : new DirectoryInfo(parent).Name);
+        }
         string stem = Path.GetFileNameWithoutExtension(source);
-        return Directory.Exists(source) || stem.Length == 0 ? source : Path.Combine(parent, stem);
+        if (Directory.Exists(source) || stem.Length == 0) stem = Path.GetFileName(source);
+        return Path.Combine(stagedDestination ?? parent, stem);
     }
 
     void QuickAdd(string[] inputs, string extension)

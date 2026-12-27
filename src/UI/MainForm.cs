@@ -178,7 +178,7 @@ internal sealed partial class MainForm : Form
         MessageBox.Show(Visible ? this : null, e.Message, "FreeRAR", MessageBoxButtons.OK, MessageBoxIcon.Warning);
     }
 
-    void Go(string path)
+    internal void Go(string path)
     {
         path = Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Trim().Trim('"')));
         if (Directory.Exists(path)) LoadDisk(path);
@@ -324,22 +324,11 @@ internal sealed partial class MainForm : Form
 
     void OpenNested(Member item)
     {
-        string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-view-" + Guid.NewGuid().ToString("N"));
-        string file = Paths.Target(stage, item.Name);
-        Directory.CreateDirectory(stage);
-        try
+        WithSelection(new[] { item.Key }, L.T("Opening nested archive"), files =>
         {
-            int count = WithPassword(() => Dialog.Run(this, L.T("Opening nested archive"), job =>
-                new ArchiveReader(archive, password).Extract(stage, job, new[] { item.Key }, flatten: true)));
-            if (count != 1) throw new IOException(L.T("Could not open this archive."));
-            using var child = new MainForm(new[] { file }, directory);
+            using var child = new MainForm(files, directory);
             child.ShowDialog(this);
-        }
-        finally
-        {
-            File.Delete(file);
-            if (!Directory.EnumerateFileSystemEntries(stage).Any()) Directory.Delete(stage);
-        }
+        }, singleFile: true, keepUntilClose: false);
     }
 
     void Up()

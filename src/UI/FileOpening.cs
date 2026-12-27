@@ -53,28 +53,14 @@ internal sealed partial class MainForm
 
     internal void OpenAssociated(Member item, Action<ProcessStartInfo> launch)
     {
-        var stage = Inside ? new ArchiveDrag(archive, prefix, new[] { item.Key }) : null;
         try
         {
-            if (stage != null && (PrepareSelection(stage, L.T("Opening viewer")) != 1 || !File.Exists(stage.Files[0])))
-                throw new FileNotFoundException(item.Name);
-            launch(new ProcessStartInfo(stage?.Files[0] ?? item.Key) {
-                UseShellExecute = true, ErrorDialog = true, ErrorDialogParentHandle = Handle,
-                WorkingDirectory = Environment.SystemDirectory
-            });
-            // An existing application can receive the file without returning a
-            // process handle. Keep the copy available for the window's lifetime.
-            if (stage != null) Disposed += (_, _) => stage.Cleanup();
+            WithSelection(new[] { item.Key }, L.T("Opening viewer"), files =>
+                launch(new ProcessStartInfo(files[0]) {
+                    UseShellExecute = true, ErrorDialog = true, ErrorDialogParentHandle = Handle,
+                    WorkingDirectory = Environment.SystemDirectory
+                }), singleFile: true, keepUntilClose: true);
         }
-        catch (Win32Exception e) when (e.NativeErrorCode == 1223)
-        {
-            stage?.Cleanup();
-            throw new OperationCanceledException();
-        }
-        catch
-        {
-            stage?.Cleanup();
-            throw;
-        }
+        catch (Win32Exception e) when (e.NativeErrorCode == 1223) { throw new OperationCanceledException(); }
     }
 }

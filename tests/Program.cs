@@ -187,6 +187,8 @@ internal static class Program
             Check("text, code, document and program routing", FileOpeningTests.Routing);
             Check("associated documents, temporary copies and cancellation", () =>
                 FileOpeningTests.Documents(Path.Combine(Root, "documents")));
+            Check("clipboard selection, paste location and guarded cleanup", () =>
+                FileOpeningTests.ClipboardFiles(Path.Combine(Root, "clipboard")));
             Check("drag and drop targets, effects and rejected actions", () => DragTests.Routes(Root));
             Check("drag into file list, toolbar and address bar", () => DragTests.WindowTargets(Path.Combine(Root, "drop-ui")));
             Check("drag out a GZ stream", () => DragTests.SingleStream(Path.Combine(Root, "drop-gz")));

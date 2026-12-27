@@ -44,8 +44,7 @@ internal static class FileOpeningTests
         {
             form.OpenAssociated(new Member { Key = source }, start =>
                 Require(start.UseShellExecute && start.FileName == source && start.Arguments == "", "Disk path changed"));
-            typeof(MainForm).GetMethod("Go", BindingFlags.Instance | BindingFlags.NonPublic)
-                .Invoke(form, new object[] { zip + "\\inside" });
+            form.Go(zip + "\\inside");
             var entry = new Member { Key = "inside/" + Path.GetFileName(source) };
             form.OpenAssociated(entry, start =>
             {
@@ -72,6 +71,59 @@ internal static class FileOpeningTests
         Directory.Delete(Path.GetDirectoryName(edited));
     }
 
+    public static void ClipboardFiles(string root)
+    {
+        string folder = Directory.CreateDirectory(Path.Combine(root, "inside")).FullName;
+        string source = Path.Combine(folder, "Résumé & 漢.txt");
+        File.WriteAllText(source, "original");
+        File.WriteAllText(Path.Combine(folder, "omit.txt"), "omit");
+        string zip = ArchiveWriter.Create(Path.Combine(root, "docs.zip"), new[] { folder }, new Job());
+        string edited = null, failed = null, extra;
+        using (var form = new MainForm(Array.Empty<string>()))
+        {
+            var list = form.Controls.OfType<ListView>().Single();
+            _ = list.Handle;
+            void SelectFile(string location)
+            {
+                form.Go(location);
+                list.Items.Cast<ListViewItem>().Single(i => i.Text == Path.GetFileName(source)).Selected = true;
+            }
+            SelectFile(folder);
+            form.CopySelection(data => Require(!data.GetDataPresent(StagedSelection.Marker) &&
+                data.GetFileDropList()[0] == source, "Disk copy was staged"));
+            SelectFile(zip + "\\inside");
+            try
+            {
+                form.CopySelection(data =>
+                {
+                    failed = data.GetFileDropList()[0];
+                    throw new InvalidOperationException("Clipboard busy");
+                });
+                throw new Exception("Clipboard error hidden");
+            }
+            catch (InvalidOperationException e) when (e.Message == "Clipboard busy") { }
+            Require(!Directory.Exists(Path.GetDirectoryName(failed)), "Failed clipboard copy leaked files");
+            form.CopySelection(data =>
+            {
+                var files = (string[])data.GetData(DataFormats.FileDrop, false);
+                Require(files.Length == 1 && data.GetDataPresent(StagedSelection.Marker, false), "Missing staged selection");
+                Require(data.GetText() == "inside/" + Path.GetFileName(source), "Lost path text");
+                edited = files[0];
+                Require(File.ReadAllText(edited) == "original" && !Paths.Same(edited, source), "Wrong contents");
+                Require(MainForm.SelectionStem(files, root) == Path.Combine(root, Path.GetFileNameWithoutExtension(source)),
+                    "Pasted archive would be saved in a temporary folder");
+            });
+            File.WriteAllText(edited, "changed");
+            extra = Path.Combine(Path.GetDirectoryName(edited), "added.txt");
+            File.WriteAllText(extra, "keep");
+        }
+        Require(File.ReadAllText(edited) == "changed" && File.ReadAllText(extra) == "keep" &&
+            File.ReadAllText(source) == "original", "Clipboard cleanup lost user data");
+        File.Delete(edited);
+        File.Delete(extra);
+        Directory.Delete(Path.GetDirectoryName(edited));
+    }
+
     // Use a unique, temporary file type on the disposable Windows runner.
     public static void Association(string root)
     {
@@ -94,7 +146,7 @@ internal static class FileOpeningTests
             _ = list.Handle;
             foreach (string path in new[] { root, zip })
             {
-                typeof(MainForm).GetMethod("Go", flags).Invoke(form, new object[] { path });
+                form.Go(path);
                 var row = list.Items.Cast<ListViewItem>().Single(i => i.Text == Path.GetFileName(file));
                 row.Selected = row.Focused = true;
                 if (path == root) typeof(ListView).GetMethod("OnItemActivate", flags).Invoke(list, new object[] { EventArgs.Empty });
@@ -102,6 +154,17 @@ internal static class FileOpeningTests
                 Require(signal.WaitOne(15000), "Windows did not open the selected document in " + path);
             }
             Console.WriteLine("PASS Windows opened disk and archive files with the registered handler");
+            // Exercise the actual clipboard only on the disposable runner.
+            form.CopySelection(data => Clipboard.SetDataObject(data, true));
+            try
+            {
+                var data = Clipboard.GetDataObject();
+                Require(data.GetDataPresent(StagedSelection.Marker, false) &&
+                    data.GetData(DataFormats.FileDrop, false) is string[] { Length: 1 } files &&
+                    File.ReadAllText(files[0]) == id, "Clipboard lost the archive selection");
+                Console.WriteLine("PASS Windows clipboard retained the temporary file and selection marker");
+            }
+            finally { Clipboard.Clear(); }
         }
         finally
         {

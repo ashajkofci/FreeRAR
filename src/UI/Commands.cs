@@ -57,11 +57,14 @@ internal sealed partial class MainForm
         Command(file.DropDownItems, "Change &drive…", Keys.Control | Keys.D, () => { address.Focus(); address.DroppedDown = true; });
         Command(file.DropDownItems, "Set default &password…", Keys.Control | Keys.P, () => SetPassword());
         file.DropDownItems.Add(new ToolStripSeparator());
-        Command(file.DropDownItems, "Copy files to clipboard", Keys.Control | Keys.C, CopySelection);
+        Command(file.DropDownItems, "Copy files to clipboard", Keys.Control | Keys.C,
+            () => CopySelection(data => Clipboard.SetDataObject(data, true)));
         Command(file.DropDownItems, "Paste files from clipboard", Keys.Control | Keys.V, () =>
         {
-            if (Clipboard.ContainsFileDropList()) Add(Clipboard.GetFileDropList().Cast<string>().ToArray());
-            else if (Clipboard.ContainsText() && File.Exists(Clipboard.GetText())) Go(Clipboard.GetText());
+            var data = Clipboard.GetDataObject();
+            if (data?.GetData(DataFormats.FileDrop, false) is string[] { Length: > 0 } files)
+                Add(files, stagedInputs: data.GetDataPresent(StagedSelection.Marker, false));
+            else if (data?.GetData(DataFormats.UnicodeText) is string path && File.Exists(path)) Go(path);
         });
         Command(file.DropDownItems, "Select &all", Keys.Control | Keys.A, () => SelectRows(true));
         Command(file.DropDownItems, "Select group…", Keys.None, () => SelectMask(true)).ShortcutKeyDisplayString = "Num +";
@@ -204,28 +207,16 @@ internal sealed partial class MainForm
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
     }
 
-    void CopySelection()
+    internal void CopySelection(Action<DataObject> publish)
     {
         var keys = KeysSelected;
         if (keys.Length == 0) return;
-        string[] files = keys;
-        if (Inside)
+        WithSelection(keys, L.T("Copying files"), files =>
         {
-            string stage = Path.Combine(Path.GetTempPath(), "FreeRAR-clipboard-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(stage);
-            FormClosed += (_, _) =>
-            {
-                try { Directory.Delete(stage, true); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-            };
-            WithPassword(() => Dialog.Run(this, L.T("Copying files"), job =>
-                new ArchiveReader(archive, password).Extract(stage, job, keys, prefix: prefix)));
-            files = Directory.GetFileSystemEntries(stage);
-        }
-        var data = new DataObject();
-        data.SetData(DataFormats.FileDrop, files);
-        data.SetText(string.Join(Environment.NewLine, keys));
-        Clipboard.SetDataObject(data, true);
+            var data = StagedSelection.FileList(files, Inside);
+            data.SetText(string.Join(Environment.NewLine, keys));
+            publish(data);
+        }, singleFile: false, keepUntilClose: true);
         status.Text = Inside ? L.T("Copied files  •  Paste before closing FreeRAR") : L.T("Files copied");
     }
 
@@ -300,7 +291,7 @@ internal sealed partial class MainForm
         }
     }
 
-    bool Add(string[] inputs = null, bool create = false, string mailFolder = null, bool fromArchiveDrop = false)
+    bool Add(string[] inputs = null, bool create = false, string mailFolder = null, bool stagedInputs = false)
     {
         bool editing = Inside && !create;
         if (editing) CheckNested();
@@ -315,9 +306,7 @@ internal sealed partial class MainForm
             inputs = pick.FileNames;
         }
         inputs = inputs.Select(Path.GetFullPath).ToArray();
-        string stem = SelectionStem(inputs);
-        if (fromArchiveDrop && !editing)
-            stem = Path.Combine(directory, inputs.Length > 1 ? L.T("Archive") : Path.GetFileName(stem));
+        string stem = SelectionStem(inputs, stagedInputs && !editing ? directory : null);
         if (mailFolder != null) stem = Path.Combine(mailFolder, Path.GetFileName(stem));
         string initial = editing ? archive : stem + settings.Format;
         if (!editing && inputs.Any(f => Paths.Same(initial, f))) initial = stem + " (new)" + settings.Format;

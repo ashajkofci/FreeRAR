@@ -47,19 +47,18 @@ internal static class ContextMenuTests
         var locked = ArchiveWriter.Create(Path.Combine(root, "locked.zip"), new[] { file }, new Job(),
             rar: new RarOptions { Password = "sample" });
         using var form = new MainForm(Array.Empty<string>());
-        void Go(string path) => typeof(MainForm).GetMethod("Go", Hidden).Invoke(form, new object[] { path });
-        Go(root);
+        form.Go(root);
         Check(form, true, false, false, false, false, false);
         Check(form, true, false, false, true, true, false, "Folder.zip");
         Check(form, true, false, true, true, true, false, "Résumé.txt");
         Check(form, true, true, true, true, true, true, "Test.zip");
         Check(form, true, true, false, true, false, false, "Test.zip", "Test.gz");
         Check(form, true, false, false, true, false, false, "Test.zip", "Résumé.txt");
-        Go(zip);
+        form.Go(zip);
         Check(form, true, true, true, false, true, true, "Résumé.txt");
-        Go(gz);
+        form.Go(gz);
         Check(form, false, true, false, false, false, true);
-        Go(locked);
+        form.Go(locked);
         try
         {
             foreach (var language in L.Languages)
@@ -71,7 +70,7 @@ internal static class ContextMenuTests
         }
         finally { L.Use("en"); }
         using var nested = new MainForm(new[] { zip }, root);
-        typeof(MainForm).GetMethod("Go", Hidden).Invoke(nested, new object[] { zip });
+        nested.Go(zip);
         Check(nested, false, true, true, false, false, true, "Résumé.txt");
     }
 }

@@ -37,11 +37,11 @@ internal static class DragTests
         Require(MainForm.DropIntent(new[] { root }, null, false, true, true) == DropAction.Add, "Temporary directory");
 
         var plain = new DataObject(DataFormats.Text, a);
-        var data = ArchiveDrag.FileList(new[] { a, b }, false);
+        var data = StagedSelection.FileList(new[] { a, b }, false);
         Require(!MainForm.CanCopy(plain, DragDropEffects.All, false) &&
             !MainForm.CanCopy(data, DragDropEffects.Move, false) &&
             !MainForm.CanCopy(data, DragDropEffects.Copy, true), "Text, move or self drag was accepted");
-        Require(MainForm.CanCopy(data, DragDropEffects.Copy, false) && !data.GetDataPresent(ArchiveDrag.Marker),
+        Require(MainForm.CanCopy(data, DragDropEffects.Copy, false) && !data.GetDataPresent(StagedSelection.Marker),
             "File drop not offered");
     }
 
@@ -60,7 +60,7 @@ internal static class DragTests
     {
         string archive = Build(root, suffix);
         byte[] source = File.ReadAllBytes(archive);
-        var drag = new ArchiveDrag(archive, "Trip", new[] { "Trip/旅", "Trip/map.txt", "Trip/zero.bin" });
+        var drag = new StagedSelection(archive, "Trip", new[] { "Trip/旅", "Trip/map.txt", "Trip/zero.bin" });
         string folder = Path.GetDirectoryName(drag.Files[0]);
         try
         {
@@ -88,7 +88,7 @@ internal static class DragTests
         browser.Show();
         foreach (bool background in new[] { false, true })
         {
-            var drag = new ArchiveDrag(archive, "Trip", new[] { "Trip/map.txt" });
+            var drag = new StagedSelection(archive, "Trip", new[] { "Trip/map.txt" });
             using var view = new ExtractionProgress(browser, false) { Opacity = 0 };
             void Click(string name) => view.Controls.OfType<Button>().Single(b => b.Text == L.T(name)).PerformClick();
             try
@@ -122,7 +122,7 @@ internal static class DragTests
                 Require(!background && File.ReadAllText(drag.Files[0]) == "one", "Wrong drop result");
             }
             catch (OperationCanceledException) when (background) { }
-            finally { drag.Finish(browser, false); }
+            finally { drag.FinishDrop(browser, false); }
             Require(browser.Visible && browser.Enabled && !view.InBackground && !view.Visible, "Owner not restored");
             Require(!Directory.Exists(Path.GetDirectoryName(drag.Files[0])), "Cancelled drag left temporary files");
         }
@@ -140,7 +140,7 @@ internal static class DragTests
         void Drop(Control control, string archive, DragDropEffects offered = DragDropEffects.Copy)
         {
             Require(control.AllowDrop, "Target is not registered");
-            var args = new DragEventArgs(ArchiveDrag.FileList(new[] { archive }, false), 1, 0, 0,
+            var args = new DragEventArgs(StagedSelection.FileList(new[] { archive }, false), 1, 0, 0,
                 offered, DragDropEffects.None);
             foreach (string eventName in new[] { "OnDragEnter", "OnDragDrop" })
             {
@@ -163,7 +163,7 @@ internal static class DragTests
         string source = Path.Combine(Directory.CreateDirectory(root).FullName, "one.txt");
         File.WriteAllText(source, "GZ sample");
         string archive = ArchiveWriter.Create(source + ".gz", new[] { source }, new Job());
-        var drag = new ArchiveDrag(archive, "", new[] { "one.txt" });
+        var drag = new StagedSelection(archive, "", new[] { "one.txt" });
         try
         {
             var job = new Job { Meter = new ExtractionMeter() };
@@ -176,7 +176,7 @@ internal static class DragTests
     public static void Cancel(string root)
     {
         string archive = Build(root, ".zip");
-        var drag = new ArchiveDrag(archive, "Trip", new[] { "Trip/旅" });
+        var drag = new StagedSelection(archive, "Trip", new[] { "Trip/旅" });
         using var cancel = new CancellationTokenSource();
         try
         {
@@ -185,7 +185,7 @@ internal static class DragTests
         }
         catch (OperationCanceledException) { }
         finally { Require(drag.Cleanup(), "Cancelled cleanup failed"); }
-        var changed = new ArchiveDrag(archive, "Trip", new[] { "Trip/map.txt" });
+        var changed = new StagedSelection(archive, "Trip", new[] { "Trip/map.txt" });
         File.AppendAllText(archive, "changed");
         try { changed.Prepare(new Job()); throw new Exception("Stale archive"); }
         catch (IOException) { }
@@ -203,7 +203,7 @@ internal static class DragTests
             new Job(), rar: new RarOptions { Password = password, HideNames = suffix == ".rar" });
         foreach (bool decline in new[] { true, false })
         {
-            var drag = new ArchiveDrag(archive, "", new[] { "message.txt" });
+            var drag = new StagedSelection(archive, "", new[] { "message.txt" });
             int prompts = 0;
             try
             {
@@ -223,7 +223,7 @@ internal static class DragTests
         string existing = Path.Combine(root, "map.txt");
         File.WriteAllText(existing, "previous");
         ArchiveWriter.Create(to, new[] { existing }, new Job());
-        var drag = new ArchiveDrag(from, "Trip", new[] { "Trip/旅", "Trip/map.txt" });
+        var drag = new StagedSelection(from, "Trip", new[] { "Trip/旅", "Trip/map.txt" });
         try
         {
             drag.Prepare(new Job());
@@ -241,11 +241,11 @@ internal static class DragTests
     public static void Cleanup(string root)
     {
         string archive = Build(root, ".zip");
-        var drag = new ArchiveDrag(archive, "Trip", new[] { "Trip/map.txt" });
+        var drag = new StagedSelection(archive, "Trip", new[] { "Trip/map.txt" });
         drag.Prepare(new Job());
         using (File.OpenRead(drag.Files[0])) Require(!drag.Cleanup(), "Discarded an in-use file");
         Require(drag.Cleanup() && drag.Cleanup(), "Retry and repeated cleanup");
-        var folder = new ArchiveDrag(archive, "Trip", new[] { "Trip/旅" });
+        var folder = new StagedSelection(archive, "Trip", new[] { "Trip/旅" });
         folder.Prepare(new Job());
         var added = Path.Combine(folder.Files[0], "user-created.txt");
         var edited = Path.Combine(folder.Files[0], "é & 漢.txt");
@@ -259,9 +259,9 @@ internal static class DragTests
         Require(folder.Cleanup(), "Final cleanup");
         using var owner = new Form { Opacity = 0, ShowInTaskbar = false };
         owner.Show();
-        var delayed = new ArchiveDrag(archive, "Trip", new[] { "Trip/map.txt" });
+        var delayed = new StagedSelection(archive, "Trip", new[] { "Trip/map.txt" });
         delayed.Prepare(new Job());
-        delayed.Finish(owner, true);
+        delayed.FinishDrop(owner, true);
         Require(File.ReadAllText(delayed.Files[0]) == "one", "Late reader lost the copy");
         owner.Close();
         Require(!Directory.Exists(Path.GetDirectoryName(delayed.Files[0])), "Window close left a temporary copy");
@@ -301,8 +301,8 @@ internal static class DragTests
             string dest = Directory.CreateDirectory(Path.Combine(root, "drop " + i)).FullName;
             SHCreateItemFromParsingName(dest, IntPtr.Zero, ref itemId, out IShellItem item);
             item.BindToHandler(IntPtr.Zero, ref handler, ref targetId, out IDropTarget target);
-            var drag = new ArchiveDrag(archives[i % archives.Length], "Trip", new[] { "Trip/旅", "Trip/map.txt", "Trip/zero.bin" });
-            var data = ArchiveDrag.FileList(drag.Files, true);
+            var drag = new StagedSelection(archives[i % archives.Length], "Trip", new[] { "Trip/旅", "Trip/map.txt", "Trip/zero.bin" });
+            var data = StagedSelection.FileList(drag.Files, true);
             int copy = (int)DragDropEffects.Copy;
             try
             {
