@@ -2,12 +2,12 @@
 
 FreeRAR is a free Windows app for opening, unpacking and creating **RAR, ZIP, 7Z, TAR, TAR.GZ and GZ** files. It’s open source and works offline. You don’t need WinRAR or 7-Zip.
 
-## Download FreeRAR 0.3.9
+## Download FreeRAR 0.3.10
 
 | Choose a download | What to do next |
 | --- | --- |
-| **[Windows installer](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.9/FreeRAR-0.3.9-setup.exe)** (recommended) | Run the installer, choose the file types to open with FreeRAR and click **Install**. Keep **Add to File Explorer** checked for right-click shortcuts. |
-| [Portable ZIP](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.9/FreeRAR-0.3.9-windows.zip) (no installation) | Right-click the ZIP, choose **Extract All**, then run **FreeRAR.exe** from the extracted folder. Keep the files together. |
+| **[Windows installer](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.10/FreeRAR-0.3.10-setup.exe)** (recommended) | Run the installer, choose the file types to open with FreeRAR and click **Install**. Keep **Add to File Explorer** checked for right-click shortcuts. |
+| [Portable ZIP](https://github.com/ashajkofci/FreeRAR/releases/download/v0.3.10/FreeRAR-0.3.10-windows.zip) (no installation) | Right-click the ZIP, choose **Extract All**, then run **FreeRAR.exe** from the extracted folder. Keep the files together. |
 
 FreeRAR runs on 64-bit Windows 10 and 11 (x64) with .NET Framework 4.8 or 4.8.1. FreeRAR signs its own programs with a self-signed certificate, so Windows may still show **Unknown publisher**. [Verify your download with GitHub](https://github.com/ashajkofci/FreeRAR/blob/master/docs/SIGNING.md). [Check for a newer release](https://github.com/ashajkofci/FreeRAR/releases/latest).
 
@@ -22,6 +22,8 @@ If the update link is missing, choose **Help → Check for updates…** to check
 1. In FreeRAR, choose **File → Open archive…** and select your RAR or ZIP.
 2. If you want just a few files, select them. To unpack everything, leave the selection empty.
 3. Click **Extract To** and choose a folder. Check **Display files in Explorer** if you want that folder to open automatically. Click **OK**.
+
+To open just one document, double-click it inside the archive. FreeRAR shows text and code in its viewer. Photos, PDFs and other documents open in their usual Windows apps. Use **Save As** to keep any edits.
 
 **File Explorer shortcut** — Right-click `Photos.zip` and choose **Extract to “Photos\\”** to put the files in a folder called `Photos`. **Extract here** puts them beside the ZIP.
 

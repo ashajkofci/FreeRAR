@@ -1,3 +1,10 @@
+# FreeRAR 0.3.10 review log
+
+1. [Explorer and file opening](https://github.com/ashajkofci/FreeRAR/actions/runs/52040134341) covered Unicode commands, large selections and file associations. The Windows tests created and unpacked 400 files through the installed Explorer extension. Separate runs verified 2,600 files each for RAR, ZIP and 7Z.
+2. [Drag extraction](https://github.com/ashajkofci/FreeRAR/actions/runs/52043314475) covered selected-entry totals, tray controls, password prompts and late cancellation. The native Windows folder tests also verified three 1,100-file transfers and empty destinations after cancellation.
+3. [Shared selection handling](https://github.com/ashajkofci/FreeRAR/actions/runs/52045217249) covered matching, clipboard transfer, edited temporary files and permissions after switching archives. Testing 4,096 selected entries in one 8,192-file ZIP took a median of 280 ms after indexing, down from 1,058 ms across five runs per build. This measures the Test command on that ZIP.
+4. The [published update test](../.github/workflows/test-update.yml) uses the original 0.3.9 downloads and exercises portable, current-user and all-users upgrades. It checks the installed version, package files and settings after the update link is clicked. Run it once 0.3.10 is the latest stable release.
+
 # FreeRAR 0.3.9 review log
 
 ## Updater

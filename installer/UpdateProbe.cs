@@ -1,4 +1,4 @@
-// Compile against the unmodified v0.3.8 release for the hosted upgrade test.
+// Compile against the unmodified previous release for the hosted upgrade test.
 using System;
 using System.Linq;
 using System.Windows.Forms;
@@ -13,6 +13,7 @@ static class UpdateProbe
     {
         Application.EnableVisualStyles();
         L.Use("en");
+        Console.WriteLine("Running FreeRAR " + typeof(MainForm).Assembly.GetName().Version);
         using (var app = new MainForm(new[] { Application.StartupPath }) { Opacity = 0, ShowInTaskbar = false })
         using (var timer = new Timer { Interval = 200 })
         {

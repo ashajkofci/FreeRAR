@@ -4,12 +4,16 @@ permissions:
   contents: read
 jobs:
   upgrade:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [portable, user, machine]
     runs-on: windows-latest
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Run the published v0.3.8 client against the latest release
+      - name: Run the previous published client against the latest release
         shell: pwsh
-        run: ./installer/Test-PublishedUpdate.ps1
+        run: ./installer/Test-PublishedUpdate.ps1 -Mode ${{ matrix.mode }}

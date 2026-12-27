@@ -201,7 +201,7 @@ internal sealed partial class MainForm
         Command(help.DropDownItems, "Help topics", Keys.F1, HelpTopics);
         Command(help.DropDownItems, "Check for updates…", Keys.None, CheckForUpdates).Enabled = nestedPath == null;
         Command(help.DropDownItems, "About FreeRAR…", Keys.None, () => MessageBox.Show(this,
-            "FreeRAR 0.3.9\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
+            "FreeRAR 0.3.10\r\nMIT  •  FreeRAR contributors\r\n\r\n" +
             L.T("This project is independent of RARLAB and win.rar GmbH.") +
             "\r\n\r\nbitplane/rars (Apache-2.0)\r\nSharpCompress, SharpZipLib (MIT)",
             L.T("About FreeRAR"), MessageBoxButtons.OK, MessageBoxIcon.Information));
